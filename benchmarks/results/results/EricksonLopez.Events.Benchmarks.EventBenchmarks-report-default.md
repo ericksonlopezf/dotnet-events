@@ -1,6 +1,6 @@
 
 BenchmarkDotNet v0.15.8, Linux Ubuntu 26.04.1 LTS (Resolute Raccoon)
-AMD EPYC 9V45 4.49GHz, 1 CPU, 4 logical and 2 physical cores
+AMD EPYC 9V74 3.69GHz, 1 CPU, 4 logical and 2 physical cores
 .NET SDK 10.0.404
   [Host]    : .NET 10.0.15 (10.0.15, 10.0.1526.53008), X64 RyuJIT x86-64-v4
   .NET 10.0 : .NET 10.0.15 (10.0.15, 10.0.1526.53008), X64 RyuJIT x86-64-v4
@@ -9,12 +9,12 @@ AMD EPYC 9V45 4.49GHz, 1 CPU, 4 logical and 2 physical cores
 
  Method                      | Job       | Runtime   | IterationCount | LaunchCount | WarmupCount | Mean         | Error       | StdDev     | Ratio | RatioSD | Gen0   | Allocated | Alloc Ratio |
 ---------------------------- |---------- |---------- |--------------- |------------ |------------ |-------------:|------------:|-----------:|------:|--------:|-------:|----------:|------------:|
- EventId_New                 | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     |   473.432 ns |   6.8680 ns |  6.0883 ns |     ? |       ? |      - |         - |           ? |
- EventId_TryFormat_ZeroAlloc | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     |     1.492 ns |   0.0169 ns |  0.0141 ns |     ? |       ? |      - |         - |           ? |
- Envelope_Create             | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     |    19.214 ns |   0.4228 ns |  0.5927 ns |     ? |       ? | 0.0048 |      80 B |           ? |
- Envelope_Serialize_Json     | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     |   562.093 ns |   5.4848 ns |  4.2821 ns |     ? |       ? | 0.0610 |    1048 B |           ? |
- Envelope_Deserialize_Json   | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     | 1,427.412 ns |  27.8901 ns | 38.1762 ns |     ? |       ? | 0.0992 |    1680 B |           ? |
- Event_Publish_InMemory      | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     |   200.708 ns |   3.9367 ns |  6.0118 ns |     ? |       ? | 0.0372 |     624 B |           ? |
+ EventId_New                 | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     |   733.716 ns |   2.1417 ns |  2.0034 ns |     ? |       ? |      - |         - |           ? |
+ EventId_TryFormat_ZeroAlloc | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     |     2.931 ns |   0.0147 ns |  0.0115 ns |     ? |       ? |      - |         - |           ? |
+ Envelope_Create             | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     |    28.481 ns |   0.3320 ns |  0.3105 ns |     ? |       ? | 0.0048 |      80 B |           ? |
+ Envelope_Serialize_Json     | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     |   714.339 ns |   2.1614 ns |  1.8048 ns |     ? |       ? | 0.0610 |    1048 B |           ? |
+ Envelope_Deserialize_Json   | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     | 1,828.673 ns |  20.5849 ns | 19.2551 ns |     ? |       ? | 0.0992 |    1680 B |           ? |
+ Event_Publish_InMemory      | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     |   273.697 ns |   4.7541 ns |  4.2144 ns |     ? |       ? | 0.0372 |     624 B |           ? |
  EventId_New                 | .NET 8.0  | .NET 8.0  | Default        | Default     | Default     |           NA |          NA |         NA |     ? |       ? |     NA |        NA |           ? |
  EventId_TryFormat_ZeroAlloc | .NET 8.0  | .NET 8.0  | Default        | Default     | Default     |           NA |          NA |         NA |     ? |       ? |     NA |        NA |           ? |
  Envelope_Create             | .NET 8.0  | .NET 8.0  | Default        | Default     | Default     |           NA |          NA |         NA |     ? |       ? |     NA |        NA |           ? |
@@ -27,12 +27,12 @@ AMD EPYC 9V45 4.49GHz, 1 CPU, 4 logical and 2 physical cores
  Envelope_Serialize_Json     | .NET 9.0  | .NET 9.0  | Default        | Default     | Default     |           NA |          NA |         NA |     ? |       ? |     NA |        NA |           ? |
  Envelope_Deserialize_Json   | .NET 9.0  | .NET 9.0  | Default        | Default     | Default     |           NA |          NA |         NA |     ? |       ? |     NA |        NA |           ? |
  Event_Publish_InMemory      | .NET 9.0  | .NET 9.0  | Default        | Default     | Default     |           NA |          NA |         NA |     ? |       ? |     NA |        NA |           ? |
- EventId_New                 | ShortRun  | .NET 10.0 | 3              | 1           | 3           |   481.653 ns | 118.5190 ns |  6.4964 ns |     ? |       ? |      - |         - |           ? |
- EventId_TryFormat_ZeroAlloc | ShortRun  | .NET 10.0 | 3              | 1           | 3           |     1.552 ns |   0.5932 ns |  0.0325 ns |     ? |       ? |      - |         - |           ? |
- Envelope_Create             | ShortRun  | .NET 10.0 | 3              | 1           | 3           |    20.132 ns |  11.8191 ns |  0.6478 ns |     ? |       ? | 0.0048 |      80 B |           ? |
- Envelope_Serialize_Json     | ShortRun  | .NET 10.0 | 3              | 1           | 3           |   555.856 ns | 110.6602 ns |  6.0657 ns |     ? |       ? | 0.0610 |    1048 B |           ? |
- Envelope_Deserialize_Json   | ShortRun  | .NET 10.0 | 3              | 1           | 3           | 1,461.760 ns | 239.7544 ns | 13.1417 ns |     ? |       ? | 0.0992 |    1680 B |           ? |
- Event_Publish_InMemory      | ShortRun  | .NET 10.0 | 3              | 1           | 3           |   190.986 ns |  62.5589 ns |  3.4291 ns |     ? |       ? | 0.0372 |     624 B |           ? |
+ EventId_New                 | ShortRun  | .NET 10.0 | 3              | 1           | 3           |   743.420 ns |  73.2111 ns |  4.0129 ns |     ? |       ? |      - |         - |           ? |
+ EventId_TryFormat_ZeroAlloc | ShortRun  | .NET 10.0 | 3              | 1           | 3           |     2.813 ns |   0.4100 ns |  0.0225 ns |     ? |       ? |      - |         - |           ? |
+ Envelope_Create             | ShortRun  | .NET 10.0 | 3              | 1           | 3           |    26.159 ns |   8.6880 ns |  0.4762 ns |     ? |       ? | 0.0048 |      80 B |           ? |
+ Envelope_Serialize_Json     | ShortRun  | .NET 10.0 | 3              | 1           | 3           |   701.373 ns | 130.3184 ns |  7.1432 ns |     ? |       ? | 0.0610 |    1048 B |           ? |
+ Envelope_Deserialize_Json   | ShortRun  | .NET 10.0 | 3              | 1           | 3           | 1,870.387 ns |  85.5247 ns |  4.6879 ns |     ? |       ? | 0.0992 |    1680 B |           ? |
+ Event_Publish_InMemory      | ShortRun  | .NET 10.0 | 3              | 1           | 3           |   277.561 ns | 117.8829 ns |  6.4616 ns |     ? |       ? | 0.0372 |     624 B |           ? |
 
 Benchmarks with issues:
   EventBenchmarks.EventId_New: .NET 8.0(Runtime=.NET 8.0, Toolchain=net8.0)
