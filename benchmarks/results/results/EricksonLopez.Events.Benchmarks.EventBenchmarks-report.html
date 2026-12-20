@@ -2,7 +2,7 @@
 <html lang='en'>
 <head>
 <meta charset='utf-8' />
-<title>EricksonLopez.Events.Benchmarks.EventBenchmarks-20261213-152655</title>
+<title>EricksonLopez.Events.Benchmarks.EventBenchmarks-20261220-073344</title>
 
 <style type="text/css">
 	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
@@ -14,7 +14,7 @@
 <body>
 <pre><code>
 BenchmarkDotNet v0.15.8, Linux Ubuntu 26.04.1 LTS (Resolute Raccoon)
-AMD EPYC 9V74 3.69GHz, 1 CPU, 4 logical and 2 physical cores
+AMD EPYC 9V45 4.30GHz, 1 CPU, 4 logical and 2 physical cores
 .NET SDK 10.0.405
   [Host]    : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
   .NET 10.0 : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
@@ -25,12 +25,12 @@ AMD EPYC 9V74 3.69GHz, 1 CPU, 4 logical and 2 physical cores
 <table>
 <thead><tr><th>Method               </th><th>Job</th><th>Runtime</th><th>IterationCount</th><th>LaunchCount</th><th>WarmupCount</th><th>Mean  </th><th>Error</th><th>StdDev</th><th>Ratio</th><th>RatioSD</th><th>Gen0</th><th>Allocated</th><th>Alloc Ratio</th>
 </tr>
-</thead><tbody><tr><td>EventId_New</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>722.012 ns</td><td>13.7457 ns</td><td>15.2784 ns</td><td>?</td><td>?</td><td>-</td><td>-</td><td>?</td>
-</tr><tr><td>EventId_TryFormat_ZeroAlloc</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>2.735 ns</td><td>0.0064 ns</td><td>0.0056 ns</td><td>?</td><td>?</td><td>-</td><td>-</td><td>?</td>
-</tr><tr><td>Envelope_Create</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>27.850 ns</td><td>0.5960 ns</td><td>0.7319 ns</td><td>?</td><td>?</td><td>0.0048</td><td>80 B</td><td>?</td>
-</tr><tr><td>Envelope_Serialize_Json</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>693.886 ns</td><td>9.8257 ns</td><td>8.7102 ns</td><td>?</td><td>?</td><td>0.0610</td><td>1048 B</td><td>?</td>
-</tr><tr><td>Envelope_Deserialize_Json</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>1,892.170 ns</td><td>12.2299 ns</td><td>10.2125 ns</td><td>?</td><td>?</td><td>0.0992</td><td>1680 B</td><td>?</td>
-</tr><tr><td>Event_Publish_InMemory</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>293.694 ns</td><td>3.8662 ns</td><td>3.6164 ns</td><td>?</td><td>?</td><td>0.0372</td><td>624 B</td><td>?</td>
+</thead><tbody><tr><td>EventId_New</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>500.094 ns</td><td>4.9891 ns</td><td>4.1661 ns</td><td>?</td><td>?</td><td>-</td><td>-</td><td>?</td>
+</tr><tr><td>EventId_TryFormat_ZeroAlloc</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>11.373 ns</td><td>0.1808 ns</td><td>0.1602 ns</td><td>?</td><td>?</td><td>-</td><td>-</td><td>?</td>
+</tr><tr><td>Envelope_Create</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>20.284 ns</td><td>0.4406 ns</td><td>0.6030 ns</td><td>?</td><td>?</td><td>0.0048</td><td>80 B</td><td>?</td>
+</tr><tr><td>Envelope_Serialize_Json</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>576.689 ns</td><td>5.7673 ns</td><td>5.3948 ns</td><td>?</td><td>?</td><td>0.0610</td><td>1048 B</td><td>?</td>
+</tr><tr><td>Envelope_Deserialize_Json</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>1,448.832 ns</td><td>11.0272 ns</td><td>9.2082 ns</td><td>?</td><td>?</td><td>0.0992</td><td>1680 B</td><td>?</td>
+</tr><tr><td>Event_Publish_InMemory</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>216.653 ns</td><td>3.1872 ns</td><td>2.6614 ns</td><td>?</td><td>?</td><td>0.0372</td><td>624 B</td><td>?</td>
 </tr><tr><td>EventId_New</td><td>.NET 8.0</td><td>.NET 8.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
 </tr><tr><td>EventId_TryFormat_ZeroAlloc</td><td>.NET 8.0</td><td>.NET 8.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
 </tr><tr><td>Envelope_Create</td><td>.NET 8.0</td><td>.NET 8.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
@@ -43,12 +43,12 @@ AMD EPYC 9V74 3.69GHz, 1 CPU, 4 logical and 2 physical cores
 </tr><tr><td>Envelope_Serialize_Json</td><td>.NET 9.0</td><td>.NET 9.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
 </tr><tr><td>Envelope_Deserialize_Json</td><td>.NET 9.0</td><td>.NET 9.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
 </tr><tr><td>Event_Publish_InMemory</td><td>.NET 9.0</td><td>.NET 9.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
-</tr><tr><td>EventId_New</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>737.204 ns</td><td>25.4214 ns</td><td>1.3934 ns</td><td>?</td><td>?</td><td>-</td><td>-</td><td>?</td>
-</tr><tr><td>EventId_TryFormat_ZeroAlloc</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>2.932 ns</td><td>0.0920 ns</td><td>0.0050 ns</td><td>?</td><td>?</td><td>-</td><td>-</td><td>?</td>
-</tr><tr><td>Envelope_Create</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>25.644 ns</td><td>1.8419 ns</td><td>0.1010 ns</td><td>?</td><td>?</td><td>0.0048</td><td>80 B</td><td>?</td>
-</tr><tr><td>Envelope_Serialize_Json</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>686.313 ns</td><td>644.9425 ns</td><td>35.3515 ns</td><td>?</td><td>?</td><td>0.0610</td><td>1048 B</td><td>?</td>
-</tr><tr><td>Envelope_Deserialize_Json</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>1,801.586 ns</td><td>40.2785 ns</td><td>2.2078 ns</td><td>?</td><td>?</td><td>0.0992</td><td>1680 B</td><td>?</td>
-</tr><tr><td>Event_Publish_InMemory</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>270.270 ns</td><td>68.9285 ns</td><td>3.7782 ns</td><td>?</td><td>?</td><td>0.0372</td><td>624 B</td><td>?</td>
+</tr><tr><td>EventId_New</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>499.642 ns</td><td>10.7251 ns</td><td>0.5879 ns</td><td>?</td><td>?</td><td>-</td><td>-</td><td>?</td>
+</tr><tr><td>EventId_TryFormat_ZeroAlloc</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>1.577 ns</td><td>0.2599 ns</td><td>0.0142 ns</td><td>?</td><td>?</td><td>-</td><td>-</td><td>?</td>
+</tr><tr><td>Envelope_Create</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>20.334 ns</td><td>3.0045 ns</td><td>0.1647 ns</td><td>?</td><td>?</td><td>0.0048</td><td>80 B</td><td>?</td>
+</tr><tr><td>Envelope_Serialize_Json</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>598.565 ns</td><td>142.8075 ns</td><td>7.8278 ns</td><td>?</td><td>?</td><td>0.0610</td><td>1048 B</td><td>?</td>
+</tr><tr><td>Envelope_Deserialize_Json</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>1,443.240 ns</td><td>105.8338 ns</td><td>5.8011 ns</td><td>?</td><td>?</td><td>0.0992</td><td>1680 B</td><td>?</td>
+</tr><tr><td>Event_Publish_InMemory</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>217.373 ns</td><td>152.8152 ns</td><td>8.3763 ns</td><td>?</td><td>?</td><td>0.0372</td><td>624 B</td><td>?</td>
 </tr></tbody></table>
 </body>
 </html>
