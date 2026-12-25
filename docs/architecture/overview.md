@@ -1,4 +1,4 @@
-# Architecture Overview — EricksonLopez.Events
+﻿# Architecture Overview — EricksonLopez.Events
 
 > **High-throughput, zero-reflection event contracts, in-memory bus orchestration, and ambient primitives for decoupled event-driven .NET applications, architected for trimming and Native AOT.**
 
@@ -11,32 +11,33 @@
 It solves the fundamental problem of **architectural coupling**: in traditional systems, domain models often become coupled to message broker transport SDKs (RabbitMQ, Kafka, Azure Service Bus), relational database ORMs, or reflection-heavy in-process mediator pipelines.
 
 ```mermaid
-graph TD
+flowchart TD
     subgraph L0["Layer 0: Domain Layer (Pure BCL)"]
-        Contracts["EricksonLopez.Events.Contracts<br/><i>IEvent, IDomainEvent, EventId (UUIDv7), EventMetadata</i>"]
+        Contracts["EricksonLopez.Events.Contracts (IEvent, IDomainEvent, EventId UUIDv7, EventMetadata)"]
     end
 
     subgraph L1["Layer 1: Application Layer"]
-        Core["EricksonLopez.Events<br/><i>EventBus, ExecutionStrategies, Middleware, StaticEventTypeRegistry</i>"]
-        Generators["EricksonLopez.Events.Generators<br/><i>Roslyn Incremental Source Generator (ELE001-ELE005)</i>"]
+        Core["EricksonLopez.Events (EventBus, ExecutionStrategies, Middleware, StaticEventTypeRegistry)"]
+        Generators["EricksonLopez.Events.Generators (Roslyn Incremental Source Generator ELE001-ELE007)"]
     end
 
     subgraph L2["Layer 2: Adapters & Extensions"]
-        STJ["EricksonLopez.Events.Serialization.SystemTextJson<br/><i>Native AOT STJ Converters</i>"]
-        CloudEvents["EricksonLopez.Events.CloudEvents<br/><i>CNCF CloudEvents v1.0 Mappings</i>"]
-        OTel["EricksonLopez.Events.OpenTelemetry<br/><i>ActivitySource & Meter Instrumentation</i>"]
+        STJ["EricksonLopez.Events.Serialization.SystemTextJson (Native AOT STJ Converters)"]
+        CloudEvents["EricksonLopez.Events.CloudEvents (CNCF CloudEvents v1.0.2 Mappings)"]
+        OTel["EricksonLopez.Events.OpenTelemetry (ActivitySource & Meter Instrumentation)"]
     end
 
     subgraph TestLayer["Test Infrastructure"]
-        Testing["EricksonLopez.Events.Testing<br/><i>FakeEventPublisher, TestEventHandler, EventTestBuilder</i>"]
+        Testing["EricksonLopez.Events.Testing (FakeEventPublisher, TestEventHandler, EventTestBuilder)"]
     end
 
     Contracts --> Core
-    Core --> STJ
-    Core --> CloudEvents
+    Contracts --> STJ
+    Contracts --> CloudEvents
+    STJ --> CloudEvents
     Core --> OTel
     Core --> Testing
-    Generators -.->|"Emits GeneratedEventRegistry"| Core
+    Generators -. "Emits GeneratedEventRegistry & AOT Converter Initializers" .-> Core
 ```
 
 ---
@@ -66,13 +67,13 @@ graph TD
 
 | Package | Layer | Responsibility | Allowed Dependencies |
 | :--- | :---: | :--- | :--- |
-| **`EricksonLopez.Events.Contracts`** | L0 | Pure event contracts, `EventId`, `EventType`, `EventVersion`, `EventMetadata`, `EventEnvelope<T>`. | .NET BCL only |
-| **`EricksonLopez.Events`** | L1 | In-memory `EventBus`, middleware pipeline, execution strategies, error handling policies. | `Contracts`, `Microsoft.Extensions.*` |
-| **`EricksonLopez.Events.Generators`** | Build | Roslyn Incremental Source Generator and analyzers (`ELE001`–`ELE005`). | `Microsoft.CodeAnalysis.CSharp` |
-| **`EricksonLopez.Events.Serialization.SystemTextJson`** | L2 | Native AOT JSON converters for identifiers, metadata, and polymorphic envelopes. | `Events` |
-| **`EricksonLopez.Events.CloudEvents`** | L2 | Bidirectional mapping between `EventEnvelope<T>` and CNCF `CloudEvent` v1.0. | `Events` |
-| **`EricksonLopez.Events.OpenTelemetry`** | L2 | Distributed tracing and metrics instrumentation via `ActivitySource` and `Meter`. | `Events`, `OpenTelemetry` |
-| **`EricksonLopez.Events.Testing`** | Test | Public testing utilities, `FakeEventPublisher`, `TestEventHandler<T>`, `EventTestBuilder`. | `Events` |
+| **`EricksonLopez.Events.Contracts`** | L0 | Pure event contracts, `EventId` (monotonic UUIDv7), `EventType`, `EventVersion`, `EventMetadata`, `EventEnvelope<T>`, `IEventTypeRegistry`. | .NET BCL only |
+| **`EricksonLopez.Events`** | L1 | In-memory `EventBus`, middleware pipeline, execution strategies, error handling policies (`[TypeForwardedTo]` shim for L0 envelope/registry types). | `Contracts`, `Microsoft.Extensions.*` |
+| **`EricksonLopez.Events.Generators`** | Build | Roslyn Incremental Source Generator and analyzers (`ELE001`–`ELE007`). | `Microsoft.CodeAnalysis.CSharp` |
+| **`EricksonLopez.Events.Serialization.SystemTextJson`** | L2 | Native AOT JSON converters for identifiers, metadata, typed `EventEnvelope<T>`, and polymorphic `IEventEnvelope`. | `Contracts` |
+| **`EricksonLopez.Events.CloudEvents`** | L2 | Bidirectional mapping between `EventEnvelope<T>` and CNCF `CloudEvent<T>` v1.0.2. | `Contracts`, `Serialization.SystemTextJson` |
+| **`EricksonLopez.Events.OpenTelemetry`** | L2 | Distributed tracing, metrics, and W3C `traceparent` propagation (`EventTraceContextPropagator`, `TraceContextPropagationMiddleware`). | `Events`, `OpenTelemetry.Api` |
+| **`EricksonLopez.Events.Testing`** | Test | Public testing utilities, `FakeEventPublisher` (`IEventBus`), `TestEventHandler<T>`, `EventTestBuilder`. | `Events` |
 
 ---
 
@@ -81,32 +82,32 @@ graph TD
 ```mermaid
 sequenceDiagram
     autonumber
-    actor App as Application Service
-    participant Bus as EventBus
-    participant Pipe as Middleware Pipeline
-    participant Strat as IExecutionStrategy
-    participant H1 as Handler 1
-    participant H2 as Handler 2
-    participant Diag as EventsDiagnostics (ActivitySource/Meter)
+    actor App as "Application Service"
+    participant Bus as "EventBus"
+    participant Pipe as "Middleware Pipeline"
+    participant Strat as "IExecutionStrategy"
+    participant H1 as "Handler 1"
+    participant H2 as "Handler 2"
+    participant Diag as "EventsDiagnostics (ActivitySource / Meter)"
 
-    App->>Bus: PublishAsync(event, ct)
-    Bus->>Diag: Start Activity & Increment Counter
-    Bus->>Pipe: Execute through Middlewares
-    Pipe->>Strat: ExecuteAsync(handlers, event, ct)
-    alt Sequential Mode
-        Strat->>H1: HandleAsync(event, ct)
-        Strat->>H2: HandleAsync(event, ct)
-    else Parallel Mode
-        par Concurrent Dispatch
-            Strat->>H1: HandleAsync(event, ct)
+    App->>Bus: "PublishAsync(event, ct)"
+    Bus->>Diag: "Start Activity & Increment Counter"
+    Bus->>Pipe: "Execute through Middlewares"
+    Pipe->>Strat: "ExecuteAsync(handlers, event, ct)"
+    alt "Sequential Mode"
+        Strat->>H1: "HandleAsync(event, ct)"
+        Strat->>H2: "HandleAsync(event, ct)"
+    else "Parallel Mode"
+        par "Concurrent Dispatch"
+            Strat->>H1: "HandleAsync(event, ct)"
         and
-            Strat->>H2: HandleAsync(event, ct)
+            Strat->>H2: "HandleAsync(event, ct)"
         end
     end
-    Strat-->>Pipe: Completed
-    Pipe-->>Bus: Pipeline Success
-    Bus->>Diag: Complete Activity (Status: Ok)
-    Bus-->>App: Completed ValueTask
+    Strat-->>Pipe: "Completed"
+    Pipe-->>Bus: "Pipeline Success"
+    Bus->>Diag: "Complete Activity (Status: Ok)"
+    Bus-->>App: "Completed ValueTask"
 ```
 
 ### Execution Strategy Configurations
@@ -122,7 +123,7 @@ sequenceDiagram
 ## 5. Clean Architecture Integration Flow
 
 ```mermaid
-graph TD
+flowchart TD
     subgraph Domain["Domain Layer (L0)"]
         Aggregate["Order Aggregate"]
         DomainEvent["OrderCreatedDomainEvent (IDomainEvent)"]
@@ -132,7 +133,7 @@ graph TD
     subgraph Application["Application Layer (L1)"]
         AppService["OrderAppService"]
         IntegEvent["OrderPlacedIntegrationEvent (IIntegrationEvent)"]
-        Envelope["EventEnvelope<OrderPlacedIntegrationEvent>"]
+        Envelope["EventEnvelope&lt;OrderPlacedIntegrationEvent&gt;"]
         Bus["IEventBus / IEventPublisher"]
 
         DomainEvent -->|"Mapped to"| IntegEvent
@@ -158,17 +159,19 @@ graph TD
 `EricksonLopez.Events.Generators` analyzes all user-defined types implementing `IEvent`, `IDomainEvent`, or `IIntegrationEvent` at compile time:
 
 ```mermaid
-graph LR
-    Source["C# Source Code"] --> SyntaxProvider["IncrementalValuesProvider<TypeDeclarationSyntax>"]
-    SyntaxProvider --> SemanticCheck["FQN Namespace Verification<br/>(EricksonLopez.Events.Contracts.IEvent)"]
+flowchart LR
+    Source["C# Source Code"] --> SyntaxProvider["IncrementalValuesProvider&lt;TypeDeclarationSyntax&gt;"]
+    SyntaxProvider --> SemanticCheck["FQN Namespace Verification (EricksonLopez.Events.Contracts.IEvent)"]
     SemanticCheck --> Generator["EventIncrementalGenerator"]
     Generator --> SourceOutput["Emit: GeneratedEventRegistry.g.cs"]
     SourceOutput --> AOTApp["Zero-Reflection Native AOT Executable"]
 ```
 
 Compile-time analyzers guarantee ecosystem rules before build completion:
-- **`ELE001`**: Validates non-empty event name strings in `[EventName]`.
-- **`ELE002`**: Validates monotonic version numbers in `[EventVersion]`.
-- **`ELE003`**: Validates non-empty event source in `[EventSource]`.
-- **`ELE004`**: Enforces immutability on event types (`readonly record struct` or `sealed record`).
-- **`ELE005`**: Detects and prevents domain events (`IDomainEvent`) from leaking outside domain boundaries.
+- **`ELE001`**: Enforces deep immutability on event properties and fields across the inheritance hierarchy.
+- **`ELE002`**: Validates positive version numbers ($\ge 1$) in `[EventVersion]`.
+- **`ELE003`**: Validates non-empty event name strings in `[EventName]`.
+- **`ELE004`**: Validates non-empty event source strings in `[EventSource]`.
+- **`ELE005`**: Detects and prevents domain events (`IDomainEvent`) from leaking into `IIntegrationEvent` contracts (including generic collections, arrays, and tuples).
+- **`ELE006`**: Flags mutable collection properties or interfaces (`List<T>`, `IList<T>`, `IDictionary<K, V>`, `ConcurrentDictionary<K, V>`) on event contracts.
+- **`ELE007`**: Rejects value-type (`struct` / `record struct`) implementations of `IEventHandler<T>` or `IEnvelopeEventHandler<T>`.

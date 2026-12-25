@@ -1,87 +1,50 @@
-# Level 02 — Full Configuration: Metadata & Event Envelopes
+# Level 02 — Configuration, Builders & Native AOT Serialization
 
-> **Showcase Level 2** | Reference: `ECommerce.Application/Application.cs` & `ECommerce.App/Program.cs` (`RunLevel2FullConfigurationAsync`)
+> **Showcase Level 02** | Source: [`samples/EricksonLopez.Events.Showcase/Levels/Level02_ConfigurationAndAotSerialization.cs`](../../samples/EricksonLopez.Events.Showcase/Levels/Level02_ConfigurationAndAotSerialization.cs)
 
 ---
 
 ## 1. Overview
 
-In Level 02, we enrich domain events with ambient context without polluting the core domain model. We package payloads into strongly typed `EventEnvelope<TEvent>` instances carrying distributed tracing IDs (`CorrelationId`, `CausationId`), multi-tenant boundaries (`TenantId`), and contextual headers.
+Exercises every `EventBusOptions` property and `Validate()`, all `EventMetadataBuilder` overloads (`Guid`, `string`, typed IDs, `EventId`), `EventMetadata.WithHeader` / `TryGetHeader`, `TenantId.TryToGuid`, all `EventEnvelope.Create` / `Wrap` / constructor overloads, and zero-reflection `ShowcaseJsonContext` serialization.
 
----
-
-## 2. Composing Metadata with EventMetadataBuilder
-
-`EventMetadataBuilder` provides a fluent, zero-allocation builder pattern supporting strongly typed value objects, primitive strings, and `Guid` values:
+## 2. Key Patterns
 
 ```csharp
 using System;
-using System.Collections.Generic;
+using System.Text.Json;
+using EricksonLopez.Events.Bus.Configuration;
+using EricksonLopez.Events.Envelopes;
 using EricksonLopez.Events.Identifiers;
 using EricksonLopez.Events.Metadata;
+using EricksonLopez.Events.Serialization.SystemTextJson;
+using EricksonLopez.Events.Serialization.SystemTextJson.Converters;
+using EricksonLopez.Events.Showcase.Support;
 
-var metadata = new EventMetadataBuilder()
+var busOptions = new EventBusOptions
+{
+    ExecutionMode = EventExecutionMode.Sequential,
+    ErrorPolicy = ErrorHandlingPolicy.AggregateAndContinue,
+    ThrowOnUnregisteredEvent = false,
+    MaxReentrancyDepth = 12,
+    MaxTotalCascadeDispatches = 256,
+    ScopePolicy = HandlerScopePolicy.CreatePerHandler,
+    MaxDegreeOfParallelism = 4,
+    PropagatedHeaderFilter = static key => !string.Equals(key, "X-Internal-Only", StringComparison.OrdinalIgnoreCase)
+};
+busOptions.Validate();
+
+EventMetadata metadata = new EventMetadataBuilder()
     .WithCorrelationId(CorrelationId.New())
-    .WithCausationId("CMD-ORDER-CREATE-9871")
-    .WithTenantId(TenantId.From("tenant-enterprise-alpha"))
-    .WithSource("https://ordering.ecommerce.internal")
-    .WithHeader("X-Client-Version", "3.2.1")
-    .WithHeader("X-Environment", "Production")
-    .Build();
-```
+    .WithCausationId(EventId.New())
+    .WithTenantId(TenantId.From("tenant-enterprise"))
+    .WithSource("ordering-service")
+    .WithContentType("application/json")
+    .WithHeader("X-Client-Version", "3.0.0")
+    .Build()
+    .WithHeader("X-Region", "eu-west-1");
 
----
-
-## 3. Packaging into EventEnvelope<TEvent>
-
-`EventEnvelope<TEvent>` bundles the business payload with complete technical metadata:
-
-```csharp
-using EricksonLopez.Events.Contracts;
-using EricksonLopez.Events.Envelopes;
-using EricksonLopez.Events.Metadata;
-using ECommerce.Domain;
-
-var domainEvent = new OrderPlacedDomainEvent(
-    EventId.New(),
-    OrderId.New(),
-    CustomerId.New(),
-    Money.USD(450.00m),
-    DateTimeOffset.UtcNow);
-
-// Factory method with metadata
-var envelope = EventEnvelope.Create(domainEvent, metadata);
-
-// Direct access to properties
-EventId id = envelope.Id;
-EventType type = envelope.Type;           // Derived automatically from CLR type or attribute
-EventVersion version = envelope.Version; // Default v1 or from [EventVersion]
-DateTimeOffset occurredAt = envelope.OccurredAt;
-OrderPlacedDomainEvent payload = envelope.Payload;
-EventMetadata meta = envelope.Metadata;
-
-// Polymorphic access via non-generic IEventEnvelope
-IEventEnvelope polymorphic = envelope;
-object rawPayload = polymorphic.GetPayload();
-```
-
----
-
-## 4. Alternative Envelope Factories
-
-```csharp
-// 1. Factory with default empty metadata
-var defaultEnvelope = EventEnvelope.Create(domainEvent);
-
-// 2. Strict wrapping with existing metadata
-var wrappedEnvelope = EventEnvelope.Wrap(domainEvent, metadata);
-
-// 3. Direct constructor instantiation with explicit overrides
-var explicitEnvelope = new EventEnvelope<OrderPlacedDomainEvent>(
-    EventId.New(),
-    EventType.From("custom.order.placed"),
-    EventVersion.From(2),
-    DateTimeOffset.UtcNow,
-    domainEvent,
-    metadata);
+JsonSerializerOptions aotOptions = EventsJsonSerializerOptionsExtensions.CreateDefaultOptions();
+aotOptions.Converters.Add(new EventMetadataJsonConverter(128));
+var aotContext = new ShowcaseJsonContext(aotOptions);
 ```

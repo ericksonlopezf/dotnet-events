@@ -163,13 +163,8 @@ public sealed class MiddlewarePipelineTests
         var log = new List<string>();
         var m1 = new LoggingMiddleware(log, "m1");
 
-        var throwingMiddleware = Substitute.For<IEventMiddleware>();
         var expectedEx = new InvalidOperationException("Middleware crashed");
-        throwingMiddleware.InvokeAsync(
-            Arg.Any<TestMiddlewareEvent>(),
-            Arg.Any<EventMiddlewareDelegate<TestMiddlewareEvent>>(),
-            Arg.Any<CancellationToken>())
-            .Returns<ValueTask>(_ => throw expectedEx);
+        var throwingMiddleware = new ThrowingMiddleware(expectedEx);
 
         bool terminalCalled = false;
         EventMiddlewareDelegate<TestMiddlewareEvent> terminal = (_, _) =>
@@ -178,7 +173,7 @@ public sealed class MiddlewarePipelineTests
             return ValueTask.CompletedTask;
         };
 
-        var pipeline = MiddlewarePipeline.Build(new[] { m1, throwingMiddleware }, terminal);
+        var pipeline = MiddlewarePipeline.Build(new IEventMiddleware[] { m1, throwingMiddleware }, terminal);
         var evt = new TestMiddlewareEvent(EventId.New(), DateTimeOffset.UtcNow);
 
         Func<Task> act = async () => await pipeline(evt, CancellationToken.None);
@@ -210,6 +205,16 @@ public sealed class MiddlewarePipelineTests
 
         await act.Should().ThrowAsync<OperationCanceledException>();
         capturedToken.IsCancellationRequested.Should().BeTrue();
+    }
+
+    private sealed class ThrowingMiddleware(Exception exception) : IEventMiddleware
+    {
+        public ValueTask InvokeAsync<TEvent>(
+            TEvent eventInstance,
+            EventMiddlewareDelegate<TEvent> nextHandler,
+            CancellationToken cancellationToken)
+            where TEvent : IEvent =>
+            throw exception;
     }
 }
 

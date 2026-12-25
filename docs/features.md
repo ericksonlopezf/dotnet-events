@@ -29,29 +29,29 @@ Exhaustive catalog of features, types, and architectural capabilities provided b
   - `services.AddEventMiddleware<TMiddleware>(lifetime)`
 
 ### 3. `EricksonLopez.Events.CloudEvents`
-- `CloudEvent`: Full CNCF CloudEvents v1.0 standard representation (`id`, `source`, `type`, `time`, `datacontenttype`, `dataschema`, `data`).
-- `CloudEventsJsonSerializerOptionsExtensions`: Native AOT System.Text.Json serializer options extensions and converters for CloudEvents.
+- `CloudEvent<TData>`: Full CNCF CloudEvents v1.0.2 standard representation (`id`, `source`, `type`, `specversion`, `time`, `datacontenttype`, `dataschema`, `subject`, `data_base64`, `data`, and `ExtensionAttributes`).
+- `CloudEventsJsonSerializerContext` and `CloudEventsJsonSerializerOptionsExtensions`: Native AOT `System.Text.Json` `JsonSerializerContext` and `ConfigureForCloudEvents()` / `AddCloudEventsJsonContext()`.
 - `CloudEventExtensions`: Bidirectional mapping methods (`ToCloudEvent()`, `ToEventEnvelope()`) between `EventEnvelope<T>` and CNCF CloudEvents.
 
 ### 4. `EricksonLopez.Events.Generators`
-- Roslyn Incremental Source Generator (`EventIncrementalGenerator`) for compile-time discovery and registry generation.
+- Roslyn Incremental Source Generator (`EventIncrementalGenerator`) emitting `GeneratedEventRegistry`, `GeneratedEventEnvelopeConverterInitializer`, and `AddGeneratedEventHandlers()` (`ServiceLifetime.Scoped` default).
 - Compile-time Roslyn Analyzers:
   - `ELE001`: Event immutability enforcement (`readonly record struct` or `sealed record`).
   - `ELE002`: Positive integer validation on `[EventVersion]`.
   - `ELE003`: Non-empty event name validation on `[EventName]`.
   - `ELE004`: Non-empty event source URI validation on `[EventSource]`.
   - `ELE005`: Architectural boundary check preventing domain events from leaking into integration contracts.
+  - `ELE006`: Flags mutable collection types (`List<T>`, `Dictionary<K, V>`, `ConcurrentDictionary<K, V>`) on event contracts.
+  - `ELE007`: Rejects value-type (`struct` / `record struct`) implementations of `IEventHandler<T>` or `IEnvelopeEventHandler<T>`.
 
 ### 5. `EricksonLopez.Events.OpenTelemetry`
 - Activity tracing via BCL `ActivitySource ("EricksonLopez.Events")`.
 - Metrics counters for published events, dispatched handlers, and execution duration using `Meter ("EricksonLopez.Events")`.
-- W3C `traceparent` and `tracestate` context propagation via envelope metadata.
+- W3C `traceparent`, `tracestate`, and `baggage` propagation via `EventTraceContextPropagator`, `TraceContextPropagationMiddleware`, and `AddEventsTracePropagation()`.
 
 ### 6. `EricksonLopez.Events.Serialization.SystemTextJson`
-- Source-generated `JsonSerializerContext` definitions for zero-reflection event serialization.
-- Native AOT compliant polymorphic and envelope JSON converters (`EventEnvelopeJsonConverterFactory`).
+- Strongly typed Native AOT `System.Text.Json` converters for identifiers (`ReadAsPropertyName`/`WriteAsPropertyName` supported), `EventMetadata`, `EventEnvelope<TEvent>` (via `EventEnvelopeJsonConverterFactory`), and polymorphic `IEventEnvelope` (`PolymorphicEventEnvelopeJsonConverter`).
 
 ### 7. `EricksonLopez.Events.Testing`
-- `FakeEventPublisher`: High-throughput in-memory test double capturing published events and envelopes.
-- Declarative assertion helpers for verifying event publication, counts, causation trees, and payload criteria.
+- `FakeEventPublisher`, `TestEventHandler<TEvent>`, and `EventTestBuilder` / `EventEnvelopeTestBuilder<TEvent>` with declarative assertion helpers.
 

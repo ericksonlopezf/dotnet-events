@@ -20,12 +20,12 @@ public class OrderPlacedEvent
 using EricksonLopez.Events.Contracts;
 using EricksonLopez.Events.Identifiers;
 
+// Creation:
+var evt = new OrderPlacedEvent(EventId.New(), DateTimeOffset.UtcNow);
+
 public sealed record OrderPlacedEvent(
     EventId Id,
     DateTimeOffset OccurredAt) : IDomainEvent;
-
-// Creation:
-var evt = new OrderPlacedEvent(EventId.New(), DateTimeOffset.UtcNow);
 ```
 
 ---

@@ -40,7 +40,7 @@ public sealed class RegistryAndDispatchTests
     {
         Action act = nullArgIndex switch
         {
-            0 => () => new EventTypeRegistry(null!),
+            0 => () => _ = new EventTypeRegistry(null!),
             1 => () => EventTypeRegistry.Empty.TryGetDescriptor((Type)null!, out _),
             _ => () => EventTypeRegistry.CreateBuilder().Register(null!)
         };
@@ -68,7 +68,7 @@ public sealed class RegistryAndDispatchTests
     }
 
     [Fact]
-    public void EventTypeRegistryBuilder_ShouldRegisterAndLookupDescriptors()
+    public void EventTypeRegistryBuilder_RegisteredDescriptor_LooksUpSuccessfully()
     {
         var customDescriptor = new EventTypeDescriptor(
             typeof(UserRegistered),
@@ -397,7 +397,7 @@ public sealed class RegistryAndDispatchTests
     }
 
     [Fact]
-    public async Task InMemoryEventPublisher_WhenAllSubscribersUnsubscribed_CancelledTokenShouldNotThrow()
+    public async Task InMemoryEventPublisher_WhenAllSubscribersUnsubscribed_PreCanceledToken_ThrowsOperationCanceledException()
     {
         var publisher = new InMemoryEventPublisher();
         var handler1 = new TestHandler<UserRegistered>();
@@ -414,7 +414,24 @@ public sealed class RegistryAndDispatchTests
         var ev = new UserRegistered(EventId.New(), "user@example.com", DateTimeOffset.UtcNow);
 
         var act = async () => await publisher.PublishAsync(ev, cts.Token);
-        await act.Should().NotThrowAsync();
+        await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
+    public async Task InMemoryEventPublisher_PreCanceledToken_WithZeroSubscribers_ThrowsOperationCanceledException_AndRecordsZeroMetrics()
+    {
+        using var meterScope = new MeterTestScope(EventsDiagnostics.SourceName);
+        var publisher = new InMemoryEventPublisher();
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var ev = new UserRegistered(EventId.New(), "nobody@example.com", DateTimeOffset.UtcNow);
+
+        Func<Task> act = async () => await publisher.PublishAsync(ev, cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        meterScope.GetLongMeasurementsForEvent("events.published.count", nameof(UserRegistered)).Should().BeEmpty();
     }
 
     [Fact]

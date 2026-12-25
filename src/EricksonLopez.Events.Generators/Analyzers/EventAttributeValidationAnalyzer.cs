@@ -1,16 +1,19 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
 using System.Collections.Immutable;
-using System.Linq;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace EricksonLopez.Events.Generators.Analyzers;
 
 /// <summary>
-/// Provides diagnostic analysis validating event metadata attributes.
+/// Provides diagnostic analysis validating event metadata attributes on event types and assemblies.
 /// </summary>
+/// <remarks>
+/// Reports <see cref="InvalidVersionDiagnosticId"/> (<c>ELE002</c>) when <c>[EventVersion]</c> specifies zero,
+/// <see cref="EmptyEventNameDiagnosticId"/> (<c>ELE003</c>) when <c>[EventName]</c> is empty or white-space, and
+/// <see cref="EmptyEventSourceDiagnosticId"/> (<c>ELE004</c>) when <c>[EventSource]</c> is empty or white-space.
+/// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class EventAttributeValidationAnalyzer : DiagnosticAnalyzer
 {
@@ -38,7 +41,8 @@ public sealed class EventAttributeValidationAnalyzer : DiagnosticAnalyzer
         Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "EventVersion is 1-based and cannot be zero.");
+        description: "EventVersion is 1-based and cannot be zero.",
+        helpLinkUri: "https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/analyzers.md#ele002");
 
     private static readonly DiagnosticDescriptor EmptyEventNameRule = new(
         EmptyEventNameDiagnosticId,
@@ -47,16 +51,18 @@ public sealed class EventAttributeValidationAnalyzer : DiagnosticAnalyzer
         Category,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "Event types must have meaningful non-empty semantic names.");
+        description: "Event types must have meaningful non-empty semantic names.",
+        helpLinkUri: "https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/analyzers.md#ele003");
 
     private static readonly DiagnosticDescriptor EmptyEventSourceRule = new(
         EmptyEventSourceDiagnosticId,
         "Empty event source in [EventSource]",
-        "[EventSource] on type '{0}' must not be null, empty, or whitespace",
+        "[EventSource] on '{0}' must not be null, empty, or whitespace",
         Category,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "Event source attribute must contain a non-empty string or URI identifier.");
+        description: "Event source attribute must contain a non-empty string or URI identifier.",
+        helpLinkUri: "https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/analyzers.md#ele004");
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
@@ -69,16 +75,38 @@ public sealed class EventAttributeValidationAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
 
         context.RegisterSymbolAction(AnalyzeNamedType, SymbolKind.NamedType);
+        context.RegisterCompilationAction(AnalyzeAssemblyAttributes);
+    }
+
+    private static void AnalyzeAssemblyAttributes(CompilationAnalysisContext context)
+    {
+        ValidateAttributes(
+            context.Compilation.Assembly.GetAttributes(),
+            context.Compilation.Assembly.Name,
+            context.ReportDiagnostic,
+            context.CancellationToken);
     }
 
     private static void AnalyzeNamedType(SymbolAnalysisContext context)
     {
         var namedType = (INamedTypeSymbol)context.Symbol;
+        ValidateAttributes(
+            namedType.GetAttributes(),
+            namedType.Name,
+            context.ReportDiagnostic,
+            context.CancellationToken);
+    }
 
-        foreach (var attr in namedType.GetAttributes())
+    private static void ValidateAttributes(
+        ImmutableArray<AttributeData> attributes,
+        string targetName,
+        Action<Diagnostic> reportDiagnostic,
+        System.Threading.CancellationToken cancellationToken)
+    {
+        foreach (var attr in attributes)
         {
             var attrClass = attr.AttributeClass;
-            if (attrClass == null || attrClass.ContainingNamespace.ToDisplayString() != "EricksonLopez.Events.Attributes")
+            if (attrClass is null || attrClass.ContainingNamespace.ToDisplayString() != "EricksonLopez.Events.Attributes")
             {
                 continue;
             }
@@ -88,7 +116,9 @@ public sealed class EventAttributeValidationAnalyzer : DiagnosticAnalyzer
                 ? attrName.Substring(0, attrName.Length - "Attribute".Length)
                 : attrName;
 
-            var location = attr.ApplicationSyntaxReference!.GetSyntax(context.CancellationToken).GetLocation();
+            var location = attr.ApplicationSyntaxReference is not null
+                ? attr.ApplicationSyntaxReference.GetSyntax(cancellationToken).GetLocation()
+                : Location.None;
 
             switch (shortName)
             {
@@ -97,7 +127,7 @@ public sealed class EventAttributeValidationAnalyzer : DiagnosticAnalyzer
                         attr.ConstructorArguments[0].Value is uint ver &&
                         ver == 0)
                     {
-                        context.ReportDiagnostic(Diagnostic.Create(InvalidVersionRule, location, namedType.Name, ver));
+                        reportDiagnostic(Diagnostic.Create(InvalidVersionRule, location, targetName, ver));
                     }
                     break;
 
@@ -107,7 +137,7 @@ public sealed class EventAttributeValidationAnalyzer : DiagnosticAnalyzer
                         var val = attr.ConstructorArguments[0].Value as string;
                         if (string.IsNullOrWhiteSpace(val))
                         {
-                            context.ReportDiagnostic(Diagnostic.Create(EmptyEventNameRule, location, namedType.Name));
+                            reportDiagnostic(Diagnostic.Create(EmptyEventNameRule, location, targetName));
                         }
                     }
                     break;
@@ -118,7 +148,7 @@ public sealed class EventAttributeValidationAnalyzer : DiagnosticAnalyzer
                         var val = attr.ConstructorArguments[0].Value as string;
                         if (string.IsNullOrWhiteSpace(val))
                         {
-                            context.ReportDiagnostic(Diagnostic.Create(EmptyEventSourceRule, location, namedType.Name));
+                            reportDiagnostic(Diagnostic.Create(EmptyEventSourceRule, location, targetName));
                         }
                     }
                     break;

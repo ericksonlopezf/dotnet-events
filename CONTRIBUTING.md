@@ -8,7 +8,7 @@ This document outlines our development workflow, engineering standards, testing 
 
 ## 📋 Prerequisites
 
-- **.NET SDK**: `10.0.302` or higher (configured in [`global.json`](global.json)).
+- **.NET SDK**: `10.0.100` or higher (pinned in [`global.json`](global.json) with `rollForward: latestFeature`).
 - **C# / IDE**: Visual Studio 2022 / 2025, JetBrains Rider 2024+, or VS Code with the C# Dev Kit extension.
 - **Git**: Git 2.40+.
 - **Stryker.NET** (for mutation testing): `dotnet tool install -g dotnet-stryker`.
@@ -25,13 +25,13 @@ dotnet restore EricksonLopez.Events.slnx
 ```
 
 ### 2. Build Solution
-All projects enforce strict `TreatWarningsAsErrors=true` and `AnalysisLevel=latest-recommended`:
+All projects enforce strict `TreatWarningsAsErrors=true`, `LangVersion=14.0`, `ImplicitUsings=disable`, and `AnalysisLevel=10.0-recommended`:
 ```bash
 dotnet build EricksonLopez.Events.slnx -c Release
 ```
 
 ### 3. Run Automated Tests
-Execute the full solution test suite (455+ tests across 8 test projects):
+Execute the full solution test suite (790 tests across 16 test projects plus the NativeAOT smoke test binary):
 ```bash
 dotnet test EricksonLopez.Events.slnx -c Release --verbosity normal
 ```
@@ -102,7 +102,7 @@ pwsh ./scripts/verify-benchmark-gate.ps1 -ReportDir ./benchmarks/pr-results -Bas
 When writing code for this repository, you must adhere to these foundational tenets:
 
 1. **Zero Runtime Reflection in Core**: Never use `Assembly.GetTypes()`, `Type.MakeGenericType`, or runtime code generation in production code. Static discovery is performed via `EricksonLopez.Events.Generators`.
-2. **Native AOT & Trimming First**: All production assemblies must compile with `<IsAotCompatible>true</IsAotCompatible>` and `<IsTrimmable>true</IsTrimmable>`. Never suppress trim warnings unless accompanied by explicit fallback annotations (`ADR-021`).
+2. **Native AOT & Trimming First**: All 6 runtime/testing `net10.0` production assemblies must compile with `<IsAotCompatible>true</IsAotCompatible>` and `<IsTrimmable>true</IsTrimmable>` (`EricksonLopez.Events.Generators` targets `netstandard2.0` as a compile-time Roslyn component). Never suppress trim warnings unless accompanied by explicit fallback annotations (`ADR-021`).
 3. **Immutability & Zero Allocation**:
    - Identifiers (`EventId`, `EventType`, `EventVersion`, `CorrelationId`, `CausationId`, `TenantId`) are `readonly record struct` value types.
    - `EventMetadata` is an immutable record backed by `FrozenDictionary<string, string>`.
@@ -110,6 +110,10 @@ When writing code for this repository, you must adhere to these foundational ten
 4. **Boundary Isolation**:
    - `EricksonLopez.Events.Contracts` depends strictly on the .NET BCL (0 external dependencies).
    - Core packages must never reference message broker SDKs (RabbitMQ, Kafka, Azure Service Bus) or relational ORMs.
+5. **Ecosystem Structural Invariants**:
+   - `<ImplicitUsings>disable</ImplicitUsings>` and `<Nullable>enable</Nullable>` are enforced across every project.
+   - Strictly one (`Count == 1`) top-level type per `.cs` file in `src/`, matching the filename.
+   - 100% of code, comments, identifiers, and documentation must be in English, using ASCII `Erickson Lopez` metadata.
 
 ---
 
@@ -149,12 +153,12 @@ We adhere to Conventional Commits:
 
 ### Pull Request Checklist
 Before submitting a PR, verify:
-- [ ] All projects build with `0` warnings and `0` errors (`TreatWarningsAsErrors=true`).
+- [ ] All projects build with `0` warnings and `0` errors (`TreatWarningsAsErrors=true`, `CS1591` enforced).
 - [ ] All automated tests pass locally (`dotnet test -c Release`).
+- [ ] `./scripts/verify-compliance.ps1` passes with `0` violations (`Count == 1`, `ImplicitUsings=disable`, ASCII identity, 100% English).
 - [ ] Native AOT smoke tests pass (`PublishAot=true`).
 - [ ] Stryker mutation testing score meets or exceeds the **95% threshold**.
 - [ ] Benchmark regression gate passes with 0 B hot path allocations and $\le 5\%$ latency deviation.
-- [ ] Public types and methods include comprehensive XML documentation comments (`CS1591` is enabled).
 - [ ] New architectural decisions are documented as an ADR under `docs/adr/`.
 
 ---

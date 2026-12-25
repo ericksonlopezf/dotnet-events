@@ -16,6 +16,7 @@ using EricksonLopez.Events.Metadata;
 using EricksonLopez.Events.Serialization.SystemTextJson;
 using EricksonLopez.Events.Serialization.SystemTextJson.Converters;
 using FsCheck;
+using FsCheck.Fluent;
 using FsCheck.Xunit;
 using Xunit;
 
@@ -180,22 +181,23 @@ public sealed class EventsJsonSerializationTests
 
     [Theory]
     [InlineData("\"3\"", 3u)]
-    [InlineData("0", 1u)]
-    [InlineData("\"0\"", 1u)]
-    public void EventVersion_Deserialize_StringAndZeroNumbers_ShouldParseCorrectly(string json, uint expectedVersion)
+    [InlineData("5", 5u)]
+    public void EventVersion_Deserialize_PositiveStringAndNumbers_ShouldParseCorrectly(string json, uint expectedVersion)
     {
         var desVersion = JsonSerializer.Deserialize<EventVersion>(json, _options);
         desVersion.Value.Should().Be(expectedVersion);
     }
 
     [Theory]
+    [InlineData("0")]
+    [InlineData("\"0\"")]
     [InlineData("\"not-a-number\"")]
     [InlineData("true")]
     public void EventVersion_Deserialize_InvalidTokens_ThrowsJsonException(string invalidJson)
     {
         Action actInvalid = () => JsonSerializer.Deserialize<EventVersion>(invalidJson, _options);
         actInvalid.Should().Throw<JsonException>()
-            .WithMessage($"*Expected numeric or string integer representation for {nameof(EventVersion)}*");
+            .WithMessage($"*{nameof(EventVersion)}*");
     }
 
     [Fact]
@@ -322,19 +324,18 @@ public sealed class EventsJsonSerializationTests
     [Fact]
     public void EventMetadata_Deserialize_AliasedAndNestedProperties_ShouldParseCorrectly()
     {
-        // Test with "headers" property alias, unknown properties, non-object customHeaders, and null header values
-        var jsonWithAlias = "{\"headers\":{\"k1\":\"v1\",\"k2\":null},\"unknownNested\":{\"sub\":123},\"customHeaders\":[1,2,3],\"source\":\"aliased\"}";
+        // Test with "headers" property alias, unknown nested properties, and null header values
+        var jsonWithAlias = "{\"headers\":{\"k1\":\"v1\",\"k2\":null},\"unknownNested\":{\"sub\":123},\"source\":\"aliased\"}";
         var desAlias = JsonSerializer.Deserialize<EventMetadata>(jsonWithAlias, _options);
         desAlias.Should().NotBeNull();
         desAlias!.Source.Should().Be("aliased");
         desAlias.CustomHeaders["k1"].Should().Be("v1");
         desAlias.CustomHeaders["k2"].Should().Be(string.Empty);
 
-        // Test non-object headers skipping nested fake properties
+        // Non-object customHeaders/headers must fail closed with JsonException
         var jsonWithArrayHeaders = "{\"headers\":[{\"tenantId\":\"fake\"}],\"tenantId\":\"real\"}";
-        var desArrayHeaders = JsonSerializer.Deserialize<EventMetadata>(jsonWithArrayHeaders, _options);
-        desArrayHeaders.Should().NotBeNull();
-        desArrayHeaders!.TenantId.Value.Should().Be("real");
+        Action actArrayHeaders = () => JsonSerializer.Deserialize<EventMetadata>(jsonWithArrayHeaders, _options);
+        actArrayHeaders.Should().Throw<JsonException>();
     }
 
     [Fact]
@@ -506,16 +507,22 @@ public sealed class EventsJsonSerializationTests
         desStrVer.OccurredAt.Should().BeCloseTo(customOccurredAt, TimeSpan.FromSeconds(1));
 
         var jsonWithZeroVer = $"{{\"id\":\"{eventId.Value}\",\"type\":\"customers.created\",\"version\":0,\"occurredAt\":\"{now:O}\",\"payload\":{{\"id\":\"{eventId.Value}\",\"customerName\":\"Alice\",\"email\":\"a@a.com\",\"occurredAt\":\"{now:O}\"}}}}";
-        var readerZero = new Utf8JsonReader(Encoding.UTF8.GetBytes(jsonWithZeroVer));
-        readerZero.Read();
-        var desZeroVer = converter.Read(ref readerZero, typeof(EventEnvelope<CustomerRegisteredEvent>), _options);
-        desZeroVer.Version.Should().Be(EventVersion.V1);
+        Action actZero = () =>
+        {
+            var readerZero = new Utf8JsonReader(Encoding.UTF8.GetBytes(jsonWithZeroVer));
+            readerZero.Read();
+            converter.Read(ref readerZero, typeof(EventEnvelope<CustomerRegisteredEvent>), _options);
+        };
+        actZero.Should().Throw<JsonException>();
 
         var jsonWithZeroStrVer = $"{{\"id\":\"{eventId.Value}\",\"type\":\"customers.created\",\"version\":\"0\",\"occurredAt\":\"{now:O}\",\"payload\":{{\"id\":\"{eventId.Value}\",\"customerName\":\"Alice\",\"email\":\"a@a.com\",\"occurredAt\":\"{now:O}\"}}}}";
-        var readerZeroStr = new Utf8JsonReader(Encoding.UTF8.GetBytes(jsonWithZeroStrVer));
-        readerZeroStr.Read();
-        var desZeroStrVer = converter.Read(ref readerZeroStr, typeof(EventEnvelope<CustomerRegisteredEvent>), _options);
-        desZeroStrVer.Version.Should().Be(EventVersion.V1);
+        Action actZeroStr = () =>
+        {
+            var readerZeroStr = new Utf8JsonReader(Encoding.UTF8.GetBytes(jsonWithZeroStrVer));
+            readerZeroStr.Read();
+            converter.Read(ref readerZeroStr, typeof(EventEnvelope<CustomerRegisteredEvent>), _options);
+        };
+        actZeroStr.Should().Throw<JsonException>();
     }
 
     [Fact]
@@ -591,19 +598,25 @@ public sealed class EventsJsonSerializationTests
         var eventId = EventId.New();
         var now = DateTimeOffset.UtcNow;
 
-        // Invalid non-GUID string ID should leave id as EventId.Empty
+        // Invalid non-GUID string ID must fail closed with JsonException
         var jsonInvalidId = $"{{\"id\":\"invalid-guid\",\"type\":\"customers.created\",\"version\":1,\"occurredAt\":\"{now:O}\",\"payload\":{{\"id\":\"{eventId.Value}\",\"customerName\":\"Alice\",\"email\":\"a@a.com\",\"occurredAt\":\"{now:O}\"}}}}";
-        var readerInvalidId = new Utf8JsonReader(Encoding.UTF8.GetBytes(jsonInvalidId));
-        readerInvalidId.Read();
-        var desInvalidId = converter.Read(ref readerInvalidId, typeof(EventEnvelope<CustomerRegisteredEvent>), _options);
-        desInvalidId.Id.Should().Be(eventId);
+        Action actInvalidId = () =>
+        {
+            var readerInvalidId = new Utf8JsonReader(Encoding.UTF8.GetBytes(jsonInvalidId));
+            readerInvalidId.Read();
+            converter.Read(ref readerInvalidId, typeof(EventEnvelope<CustomerRegisteredEvent>), _options);
+        };
+        actInvalidId.Should().Throw<JsonException>();
 
-        // Invalid non-numeric string version should leave version as EventVersion.V1
+        // Invalid non-numeric string version must fail closed with JsonException
         var jsonInvalidVer = $"{{\"id\":\"{eventId.Value}\",\"type\":\"customers.created\",\"version\":\"not-a-number\",\"occurredAt\":\"{now:O}\",\"payload\":{{\"id\":\"{eventId.Value}\",\"customerName\":\"Alice\",\"email\":\"a@a.com\",\"occurredAt\":\"{now:O}\"}}}}";
-        var readerInvalidVer = new Utf8JsonReader(Encoding.UTF8.GetBytes(jsonInvalidVer));
-        readerInvalidVer.Read();
-        var desInvalidVer = converter.Read(ref readerInvalidVer, typeof(EventEnvelope<CustomerRegisteredEvent>), _options);
-        desInvalidVer.Version.Should().Be(EventVersion.V1);
+        Action actInvalidVer = () =>
+        {
+            var readerInvalidVer = new Utf8JsonReader(Encoding.UTF8.GetBytes(jsonInvalidVer));
+            readerInvalidVer.Read();
+            converter.Read(ref readerInvalidVer, typeof(EventEnvelope<CustomerRegisteredEvent>), _options);
+        };
+        actInvalidVer.Should().Throw<JsonException>();
 
         // Truncated JSON without EndObject token
         var jsonTruncated = $"{{\"id\":\"{eventId.Value}\",\"type\":\"customers.created\"";
@@ -647,7 +660,7 @@ public sealed class EventsJsonSerializationTests
     [Property]
     public Property EventId_Serialization_Roundtrip_AnyGuid()
     {
-        return Prop.ForAll(Arb.Default.Guid(), guid =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<Guid>(), guid =>
         {
             var id = EventId.From(guid);
             var json = JsonSerializer.Serialize(id, _options);
@@ -659,7 +672,7 @@ public sealed class EventsJsonSerializationTests
     [Property]
     public Property EventVersion_Serialization_Roundtrip_AnyPositiveUInt()
     {
-        return Prop.ForAll(Arb.Default.PositiveInt(), posInt =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<PositiveInt>(), posInt =>
         {
             var uintVal = (uint)posInt.Get;
             var ver = EventVersion.From(uintVal);
@@ -672,7 +685,7 @@ public sealed class EventsJsonSerializationTests
     [Property]
     public Property EventType_Serialization_Roundtrip_ArbitraryValidStrings()
     {
-        return Prop.ForAll(Arb.Default.Guid(), guid =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<Guid>(), guid =>
         {
             var typeName = $"events.test_{guid:N}";
             var eventType = EventType.From(typeName);
@@ -685,7 +698,7 @@ public sealed class EventsJsonSerializationTests
     [Property]
     public Property CorrelationId_Serialization_Roundtrip_ArbitraryGuid()
     {
-        return Prop.ForAll(Arb.Default.Guid(), guid =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<Guid>(), guid =>
         {
             var corrStr = guid.ToString("N");
             var corr = CorrelationId.From(corrStr);
@@ -698,7 +711,7 @@ public sealed class EventsJsonSerializationTests
     [Property]
     public Property EventMetadata_Serialization_Roundtrip_ArbitraryHeaders()
     {
-        return Prop.ForAll(Arb.Default.Guid(), Arb.Default.Guid(), (g1, g2) =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<Guid>(), ArbMap.Default.ArbFor<Guid>(), (g1, g2) =>
         {
             var corr = CorrelationId.From($"corr_{g1:N}");
             var caus = CausationId.From($"caus_{g2:N}");
@@ -731,7 +744,7 @@ public sealed class EventsJsonSerializationTests
     [Property]
     public Property EventEnvelope_Serialization_Roundtrip_ArbitraryPayloads()
     {
-        return Prop.ForAll(Arb.Default.Guid(), Arb.Default.Guid(), (eventGuid, customerGuid) =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<Guid>(), ArbMap.Default.ArbFor<Guid>(), (eventGuid, customerGuid) =>
         {
             var eventId = EventId.From(eventGuid);
             var now = DateTimeOffset.UtcNow;
@@ -760,7 +773,7 @@ public sealed class EventsJsonSerializationTests
     [Property]
     public Property EventEnvelope_Serialization_Roundtrip_WithComplexMetadata()
     {
-        return Prop.ForAll(Arb.Default.Guid(), Arb.Default.Guid(), (eventGuid, traceGuid) =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<Guid>(), ArbMap.Default.ArbFor<Guid>(), (eventGuid, traceGuid) =>
         {
             var eventId = EventId.From(eventGuid);
             var now = DateTimeOffset.UtcNow;

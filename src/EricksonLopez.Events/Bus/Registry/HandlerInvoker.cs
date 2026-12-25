@@ -11,5 +11,5 @@ namespace EricksonLopez.Events.Bus.Registry;
 /// <param name="handler">The resolved handler instance.</param>
 /// <param name="event">The event instance to handle.</param>
 /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
-/// <returns>A <see cref="ValueTask"/> representing the asynchronous operation.</returns>
+/// <returns>A <see cref="ValueTask"/> representing the asynchronous (or synchronously completed) operation.</returns>
 public delegate ValueTask HandlerInvoker<in TEvent>(object handler, TEvent @event, CancellationToken cancellationToken);

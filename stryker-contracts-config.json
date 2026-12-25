@@ -2,8 +2,8 @@
   "stryker-config": {
     "project": "EricksonLopez.Events.Contracts.csproj",
     "test-projects": [
-      "EricksonLopez.Events.ArchitectureTests.csproj",
-      "EricksonLopez.Events.UnitTests.csproj"
+      "EricksonLopez.Events.ArchitectureTests/EricksonLopez.Events.ArchitectureTests.csproj",
+      "EricksonLopez.Events.UnitTests/EricksonLopez.Events.UnitTests.csproj"
     ],
     "mutate": [
       "**/*.cs",

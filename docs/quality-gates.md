@@ -8,7 +8,7 @@
    - Solution must compile cleanly under Release configuration with `TreatWarningsAsErrors=true`.
    - CS1591 XML documentation comments required on 100% of public types and methods.
 2. **Gate 2: Fast-Path & Integration Tests**
-   - 100% test pass rate across xUnit test suites on .NET 8, .NET 9, and .NET 10.
+   - 100% test pass rate across xUnit test suites on .NET 10 LTS (`net10.0`).
 3. **Gate 3: Code Coverage ($\ge 99\%$)**
    - Line coverage monitored via Coverlet and reported to Codecov.
 4. **Gate 4: SonarCloud Static Code Analysis**
@@ -21,7 +21,7 @@
    - Zero-allocation (0 B allocated) invariant on hot path combinators and dispatch operations.
    - Mean latency regression threshold $\le 5\%$ enforced on pull requests touching `src/**` or `benchmarks/**`.
 8. **Gate 8: Supply Chain Security & Attestation**
-   - Strong Name key signing with `EricksonLopez.snk`.
+   - Strong Name key signing (`EricksonLopez.pub.snk` public signing locally; full RSA signing via `SNK_KEY` with `PublicSign=false` in CI).
    - Cryptographic Sigstore provenance attestation via GitHub Actions (`actions/attest-build-provenance@v2`).
    - OIDC Trusted Publishing to NuGet.org via `NuGet/login@v1` (zero long-lived API keys).
 

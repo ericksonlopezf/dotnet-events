@@ -2,7 +2,9 @@
   "stryker-config": {
     "project": "EricksonLopez.Events.csproj",
     "test-projects": [
-      "EricksonLopez.Events.UnitTests.csproj"
+      "EricksonLopez.Events.UnitTests/EricksonLopez.Events.UnitTests.csproj",
+      "Concurrency/EricksonLopez.Events.Concurrency.Tests.csproj",
+      "Security/EricksonLopez.Events.Security.Tests.csproj"
     ],
     "mutate": [
       "**/*.cs",
@@ -21,10 +23,6 @@
       "json",
       "cleartext",
       "progress"
-    ],
-    "ignore-methods": [
-      "ConfigureAwait",
-      "Dispose"
     ],
     "concurrency": 2
   }

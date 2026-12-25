@@ -19,8 +19,8 @@ public sealed class EventVersionAttribute : Attribute
     /// <summary>
     /// Initializes a new instance of the <see cref="EventVersionAttribute"/> class.
     /// </summary>
-    /// <param name="version">The version number (must be greater than or equal to 1).</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="version"/> is equal to zero</exception>
+    /// <param name="version">The 1-based schema version number (must be greater than or equal to <c>1</c>).</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="version"/> is equal to zero.</exception>
     public EventVersionAttribute(uint version)
     {
         if (version == 0)

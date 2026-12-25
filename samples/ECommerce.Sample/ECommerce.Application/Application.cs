@@ -13,9 +13,7 @@ using EricksonLopez.Events.Envelopes;
 using EricksonLopez.Events.Identifiers;
 using EricksonLopez.Events.Metadata;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Integration Events (IIntegrationEvent)
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Integration event raised when a new order is placed.
@@ -60,9 +58,7 @@ public sealed record CustomerRegisteredIntegrationEvent(
     string Email,
     DateTimeOffset OccurredAt) : IIntegrationEvent;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Outbox Service Abstraction (Showcase-local, not EricksonLopez.Outbox)
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Abstraction for storing events in a transactional outbox within the showcase.
@@ -74,9 +70,7 @@ public interface IOutboxService
         where TEvent : IEvent;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Application Services
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Application service for order placement.
@@ -130,9 +124,7 @@ public sealed class OrderApplicationService
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Event Handlers — OrderPlacedIntegrationEvent
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Sends an order confirmation email when an order is placed.
@@ -198,9 +190,7 @@ public sealed class FailingPaymentProcessingHandler : IEventHandler<OrderPlacedI
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Event Handlers — OrderShippedIntegrationEvent
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Sends a shipment notification when an order is shipped.
@@ -235,9 +225,7 @@ public sealed class UpdateFulfillmentStatusHandler : IEventHandler<OrderShippedI
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Event Handlers — CustomerRegisteredIntegrationEvent
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Sends a welcome email when a customer registers.
@@ -255,9 +243,7 @@ public sealed class SendWelcomeEmailHandler : IEventHandler<CustomerRegisteredIn
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // ThrowOnUnregisteredEvent demo handler
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Minimal domain event for demonstrating ThrowOnUnregisteredEvent behavior.
@@ -268,9 +254,7 @@ public sealed record UnhandledAuditEvent(
     string Action,
     DateTimeOffset OccurredAt) : IDomainEvent;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Cancellation demo handler
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Handler that respects CancellationToken, demonstrating proper cancellation propagation.
@@ -294,9 +278,7 @@ public sealed class CancellationAwareHandler : IEventHandler<OrderPlacedIntegrat
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Reentrancy demo handler
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Handler that re-publishes events to demonstrate reentrancy depth tracking.
@@ -318,11 +300,9 @@ public sealed class ReentrancyTrackingHandler : IEventHandler<OrderPlacedIntegra
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Thread-safe handlers for Parallel mode demo (Level 8)
 // These handlers use Interlocked.Increment for lock-free concurrency,
 // making them safe for use with EventExecutionMode.Parallel.
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Thread-safe audit handler demonstrating <see cref="EricksonLopez.Events.Bus.Configuration.EventExecutionMode.Parallel"/> safety.

@@ -5,10 +5,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using EricksonLopez.Events.Contracts;
+using EricksonLopez.Events.Envelopes;
 using EricksonLopez.Events.Identifiers;
 using EricksonLopez.Events.Metadata;
 using EricksonLopez.Events.Testing;
 using FsCheck;
+using FsCheck.Fluent;
 using FsCheck.Xunit;
 using Xunit;
 
@@ -34,6 +36,9 @@ public sealed class TestingUtilitiesTests
 
         publisher.Count.Should().Be(2);
         publisher.PublishedEvents.Should().HaveCount(2);
+        publisher.PublishedEnvelopes.Should().HaveCount(2);
+        publisher.PublishedEnvelopes[0].GetPayload().Should().Be(ev1);
+        publisher.PublishedEnvelopes[1].GetPayload().Should().Be(ev2);
         publisher.GetEvents<TestOrderCreated>().Should().ContainSingle().Which.Should().Be(ev1);
         publisher.GetEvents<TestPaymentCompleted>().Should().ContainSingle().Which.Should().Be(ev2);
         publisher.GetSingleEvent<TestOrderCreated>().Should().Be(ev1);
@@ -103,7 +108,7 @@ public sealed class TestingUtilitiesTests
     }
 
     [Fact]
-    public void FakeEventPublisher_AssertionFailures_ShouldThrowDescriptiveExceptions()
+    public async Task FakeEventPublisher_AssertionFailures_ShouldThrowDescriptiveExceptions()
     {
         var publisher = new FakeEventPublisher();
 
@@ -118,7 +123,7 @@ public sealed class TestingUtilitiesTests
 
         var ev1 = new TestOrderCreated(EventId.New(), "cust-1", 100m, DateTimeOffset.UtcNow);
         var ev2 = new TestOrderCreated(EventId.New(), "cust-2", 200m, DateTimeOffset.UtcNow);
-        _ = publisher.PublishAsync(ev1);
+        await publisher.PublishAsync(ev1);
 
         Action actNotPublished = () => publisher.ShouldNotHavePublished<TestOrderCreated>();
         actNotPublished.Should().Throw<InvalidOperationException>().WithMessage("*Expected no events of type 'TestOrderCreated'*");
@@ -129,7 +134,7 @@ public sealed class TestingUtilitiesTests
         Action actShouldHavePublishedPredNone = () => publisher.ShouldHavePublished<TestOrderCreated>(e => e.CustomerId == "unknown");
         actShouldHavePublishedPredNone.Should().Throw<InvalidOperationException>().WithMessage("*Expected event of type 'TestOrderCreated' matching the predicate to have been published, but none matched.*");
 
-        _ = publisher.PublishAsync(ev2);
+        await publisher.PublishAsync(ev2);
         Action actGetSingleMultiple = () => publisher.GetSingleEvent<TestOrderCreated>();
         actGetSingleMultiple.Should().Throw<InvalidOperationException>().WithMessage("*Expected exactly one event of type 'TestOrderCreated', but 2 were published.*");
     }
@@ -155,13 +160,13 @@ public sealed class TestingUtilitiesTests
     }
 
     [Fact]
-    public void FakeEventPublisher_ValidAssertions_ShouldReturnChainedInstance()
+    public async Task FakeEventPublisher_ValidAssertions_ShouldReturnChainedInstance()
     {
         var publisher = new FakeEventPublisher();
         publisher.ShouldHavePublishedCount<TestOrderCreated>(0).Should().BeSameAs(publisher);
 
         var ev = new TestOrderCreated(EventId.New(), "cust-chain", 50m, DateTimeOffset.UtcNow);
-        _ = publisher.PublishAsync(ev);
+        await publisher.PublishAsync(ev);
 
         var filtered = publisher.GetEvents<TestOrderCreated>(e => e.CustomerId == "cust-chain");
         filtered.Should().ContainSingle().Which.Should().Be(ev);
@@ -183,16 +188,16 @@ public sealed class TestingUtilitiesTests
     }
 
     [Fact]
-    public void FakeEventPublisher_ShouldHavePublishedPredicate_ShouldShortCircuitOnFirstMatch()
+    public async Task FakeEventPublisher_ShouldHavePublishedPredicate_ShouldShortCircuitOnFirstMatch()
     {
         var publisher = new FakeEventPublisher();
         var ev1 = new TestOrderCreated(EventId.New(), "cust-1", 100m, DateTimeOffset.UtcNow);
         var ev2 = new TestOrderCreated(EventId.New(), "cust-2", 200m, DateTimeOffset.UtcNow);
         var ev3 = new TestOrderCreated(EventId.New(), "cust-3", 300m, DateTimeOffset.UtcNow);
 
-        _ = publisher.PublishAsync(ev1);
-        _ = publisher.PublishAsync(ev2);
-        _ = publisher.PublishAsync(ev3);
+        await publisher.PublishAsync(ev1);
+        await publisher.PublishAsync(ev2);
+        await publisher.PublishAsync(ev3);
 
         int evaluations = 0;
         publisher.ShouldHavePublished<TestOrderCreated>(e =>
@@ -205,21 +210,22 @@ public sealed class TestingUtilitiesTests
     }
 
     [Fact]
-    public void FakeEventPublisher_Reset_ShouldClearAll()
+    public async Task FakeEventPublisher_Reset_ShouldClearAll()
     {
         var publisher = new FakeEventPublisher();
         var ev = new TestOrderCreated(EventId.New(), "cust-1", 100m, DateTimeOffset.UtcNow);
-        _ = publisher.PublishAsync(ev);
+        await publisher.PublishAsync(ev);
         publisher.SimulateFailure(new InvalidOperationException("boom"), 5);
 
         publisher.Count.Should().Be(1);
         publisher.Reset();
         publisher.Count.Should().Be(0);
         publisher.PublishedEvents.Should().BeEmpty();
+        publisher.PublishedEnvelopes.Should().BeEmpty();
 
         // After reset, publish succeeds with no failure thrown
         var act = async () => await publisher.PublishAsync(ev);
-        act.Should().NotThrowAsync();
+        await act.Should().NotThrowAsync();
         publisher.Count.Should().Be(1);
     }
 
@@ -439,7 +445,7 @@ public sealed class TestingUtilitiesTests
     }
 
     [Fact]
-    public void EventTestBuilder_ShouldConstructSyntheticEnvelopes()
+    public void EventTestBuilder_ExplicitOverrides_ConstructsSyntheticEnvelopes()
     {
         var originalId = EventId.New();
         var originalTime = DateTimeOffset.UtcNow.AddHours(-1);
@@ -483,7 +489,7 @@ public sealed class TestingUtilitiesTests
     [Property]
     public Property FakeEventPublisher_ArbitraryEvents_ShouldPreserveExactCountAndIdentity()
     {
-        return Prop.ForAll(Arb.Default.PositiveInt(), countGen =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<PositiveInt>(), countGen =>
         {
             var publisher = new FakeEventPublisher();
             int count = Math.Min(countGen.Item, 20); // Cap to 20 for test performance
@@ -491,7 +497,7 @@ public sealed class TestingUtilitiesTests
             for (int i = 0; i < count; i++)
             {
                 var ev = new TestOrderCreated(EventId.New(), $"cust-{i}", i * 10m, DateTimeOffset.UtcNow);
-                _ = publisher.PublishAsync(ev);
+                publisher.PublishAsync(ev).AsTask().GetAwaiter().GetResult();
             }
 
             return publisher.Count == count &&
@@ -501,4 +507,87 @@ public sealed class TestingUtilitiesTests
     }
 
     #endregion
+
+    [Fact]
+    public async Task FakeEventPublisher_PublishEnvelopeAsync_ValidatesRecordsAndSimulatesFailures()
+    {
+        var publisher = new FakeEventPublisher();
+        var actNullEnv = async () => await publisher.PublishEnvelopeAsync<TestOrderCreated>(null!);
+        (await actNullEnv.Should().ThrowExactlyAsync<ArgumentNullException>()).Which.ParamName.Should().Be("envelope");
+
+        var nullPayloadEnv = new NullPayloadEnvelope<TestOrderCreated>();
+        var actNullPayload = async () => await publisher.PublishEnvelopeAsync(nullPayloadEnv);
+        (await actNullPayload.Should().ThrowExactlyAsync<ArgumentNullException>()).Which.ParamName.Should().Be("envelope");
+
+        var ev = new TestOrderCreated(EventId.New(), "cust-env", 75m, DateTimeOffset.UtcNow);
+        var env = EventEnvelope.Create(ev, EventMetadata.Empty);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var actCancelled = async () => await publisher.PublishEnvelopeAsync(env, cts.Token);
+        await actCancelled.Should().ThrowExactlyAsync<OperationCanceledException>();
+
+        publisher.SimulateFailure(new InvalidOperationException("env-drop"), failureCount: 2);
+        var actFail1 = async () => await publisher.PublishEnvelopeAsync(env);
+        var actFail2 = async () => await publisher.PublishEnvelopeAsync(env);
+        await actFail1.Should().ThrowAsync<InvalidOperationException>();
+        await actFail2.Should().ThrowAsync<InvalidOperationException>();
+        await publisher.PublishEnvelopeAsync(env);
+
+        publisher.Count.Should().Be(1);
+        publisher.PublishedEvents.Should().ContainSingle().Which.Should().Be(ev);
+        publisher.PublishedEnvelopes.Should().ContainSingle().Which.Should().BeSameAs(env);
+    }
+
+    [Fact]
+    public async Task TestEventHandler_WithCustomSynchronizationContext_DoesNotCaptureContext()
+    {
+        var trackingSync = new TrackingSynchronizationContext();
+        var postCount = await RunWithTrackingSyncAsync(trackingSync, () =>
+        {
+            var handler = new TestEventHandler<TestOrderCreated>()
+                .WithDelay(TimeSpan.FromMilliseconds(5))
+                .WithCallback(static (_, ct) => new ValueTask(Task.Delay(5, ct)));
+
+            return handler.HandleAsync(new TestOrderCreated(EventId.New(), "cust-sync", 1m, DateTimeOffset.UtcNow));
+        });
+
+        postCount.Should().Be(0);
+    }
+
+    private static async Task<int> RunWithTrackingSyncAsync(TrackingSynchronizationContext trackingSync, Func<ValueTask> action)
+    {
+        var prevSync = SynchronizationContext.Current;
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(trackingSync);
+            await action().ConfigureAwait(false);
+            return trackingSync.PostCount;
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(prevSync);
+        }
+    }
+
+    private sealed class NullPayloadEnvelope<TEvent> : IEventEnvelope<TEvent> where TEvent : IEvent
+    {
+        public EventId Id { get; } = EventId.New();
+        public EventType Type { get; } = EventType.From("NullPayload");
+        public EventVersion Version => EventVersion.V1;
+        public DateTimeOffset OccurredAt => DateTimeOffset.UtcNow;
+        public EventMetadata Metadata => EventMetadata.Empty;
+        public TEvent Payload => default!;
+        public object GetPayload() => null!;
+    }
+
+    private sealed class TrackingSynchronizationContext : SynchronizationContext
+    {
+        public int PostCount { get; private set; }
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            PostCount++;
+            base.Post(d, state);
+        }
+    }
 }

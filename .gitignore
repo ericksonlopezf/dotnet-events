@@ -38,7 +38,8 @@ GeneratedFiles/
 *.pem
 *.key
 
-# Allow only public/open-source strong name public keys
+# Allow repository Strong Name keypair (Standard 2A)
+!EricksonLopez.snk
 !public.snk
 !*.pub.snk
 

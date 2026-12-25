@@ -1,12 +1,10 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
+using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
-
-namespace EricksonLopez.Events.Bus.Execution;
-
 using EricksonLopez.Events.Bus.Configuration;
 using EricksonLopez.Events.Bus.Exceptions;
 using EricksonLopez.Events.Bus.Registry;
@@ -14,14 +12,31 @@ using EricksonLopez.Events.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+namespace EricksonLopez.Events.Bus.Execution;
+
 /// <summary>
 /// Executes all registered handlers for an event concurrently, collecting and aggregating any handler exceptions
 /// into a single <see cref="EventDispatchException"/>, or failing fast if configured.
 /// </summary>
 public sealed class ParallelExecutionStrategy : IExecutionStrategy
 {
+    internal static readonly ParallelExecutionStrategy Instance = new();
+    private static readonly Action<ILogger, string?, string?, Exception?> s_logUnresolvedHandler =
+        LoggerMessage.Define<string?, string?>(
+            LogLevel.Warning,
+            new Microsoft.Extensions.Logging.EventId(2, "UnresolvedEventHandler"),
+            "Handler '{HandlerType}' registered for event '{EventType}' could not be resolved from service provider (GetService returned null). Skipping handler.");
+
     /// <inheritdoc />
-    [SuppressMessage("Usage", "CA1848:Use the LoggerMessage delegates", Justification = "Fallback warning logging for unresolved handlers")]
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="handlers"/>, <paramref name="eventInstance"/>, <paramref name="serviceProvider"/>, or <paramref name="options"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// <see cref="EventBusOptions.ScopePolicy"/> is set to <see cref="HandlerScopePolicy.ReuseAmbientScope"/>.
+    /// </exception>
+    /// <exception cref="EventDispatchException">
+    /// One or more handlers failed and <see cref="EventBusOptions.ErrorPolicy"/> is <see cref="ErrorHandlingPolicy.AggregateAndContinue"/>.
+    /// </exception>
     public async ValueTask ExecuteAsync<TEvent>(
         IReadOnlyList<HandlerDescriptor> handlers,
         TEvent eventInstance,
@@ -35,20 +50,16 @@ public sealed class ParallelExecutionStrategy : IExecutionStrategy
         ArgumentNullException.ThrowIfNull(serviceProvider);
         ArgumentNullException.ThrowIfNull(options);
 
-        var shouldCreateScope = options.ScopePolicy == HandlerScopePolicy.CreatePerHandler ||
-                                options.ScopePolicy == HandlerScopePolicy.Auto;
-
-        if (!shouldCreateScope && handlers.Count > 1)
+        if (options.ScopePolicy == HandlerScopePolicy.ReuseAmbientScope)
         {
-            var logger = serviceProvider.GetService(typeof(ILogger<ParallelExecutionStrategy>)) as ILogger;
-            logger?.LogWarning(
-                "ParallelExecutionStrategy is executing with HandlerScopePolicy.ReuseAmbientScope for event '{EventType}'. Handlers will share the parent IServiceProvider concurrently. Ensure handlers and their dependencies (such as DbContext) are thread-safe.",
-                typeof(TEvent).FullName);
+            throw new InvalidOperationException(
+                $"Configuring {nameof(EventExecutionMode.Parallel)} execution with {nameof(HandlerScopePolicy.ReuseAmbientScope)} is forbidden. " +
+                $"Use '{nameof(HandlerScopePolicy.CreatePerHandler)}' or '{nameof(HandlerScopePolicy.Auto)}' instead.");
         }
 
-        var scopeFactory = shouldCreateScope
-            ? serviceProvider.GetService(typeof(IServiceScopeFactory)) as IServiceScopeFactory
-            : null;
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var scopeFactory = serviceProvider.GetService(typeof(IServiceScopeFactory)) as IServiceScopeFactory;
 
         switch (handlers.Count)
         {
@@ -56,50 +67,94 @@ public sealed class ParallelExecutionStrategy : IExecutionStrategy
                 return;
 
             case 1:
-                var descriptor = handlers[0];
-                if (Context.EventContext.IsHandlerCompleted(eventInstance.Id, descriptor.HandlerType))
                 {
-                    return;
-                }
-
-                IServiceScope? singleScope = scopeFactory?.CreateScope();
-                try
-                {
-                    var provider = singleScope?.ServiceProvider ?? serviceProvider;
-                    var instance = HandlerResolutionHelper.ResolveHandler<TEvent>(provider, descriptor);
-                    if (instance != null)
+                    var descriptor = handlers[0];
+                    if (Context.EventContext.IsHandlerCompleted(eventInstance.Id, descriptor.HandlerType))
                     {
-                        var vt = descriptor.TypedInvoker is HandlerInvoker<TEvent> typedInvoker
-                            ? typedInvoker(instance, eventInstance, cancellationToken)
-                            : descriptor.Invoker(instance, eventInstance, cancellationToken);
-                        if (!vt.IsCompletedSuccessfully)
+                        return;
+                    }
+
+                    IServiceScope? singleScope = scopeFactory?.CreateScope();
+                    object? instance = null;
+                    bool ownsCreatedInstance = false;
+
+                    try
+                    {
+                        var provider = singleScope?.ServiceProvider ?? serviceProvider;
+                        instance = HandlerResolutionHelper.ResolveHandler<TEvent>(
+                            provider,
+                            descriptor,
+                            out ownsCreatedInstance,
+                            isIsolatedScope: singleScope is not null);
+
+                        if (instance is not null)
                         {
-                            await vt.ConfigureAwait(false);
+                            try
+                            {
+                                var vt = descriptor.TypedInvoker is HandlerInvoker<TEvent> typedInvoker
+                                    ? typedInvoker(instance, eventInstance, cancellationToken)
+                                    : descriptor.Invoker(instance, eventInstance, cancellationToken);
+                                if (!vt.IsCompletedSuccessfully)
+                                {
+                                    await vt.ConfigureAwait(false);
+                                }
+
+                                Context.EventContext.MarkHandlerCompleted(eventInstance.Id, descriptor.HandlerType);
+                            }
+                            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                            {
+                                throw;
+                            }
+                            catch (Exception ex) when (options.ErrorPolicy == ErrorHandlingPolicy.AggregateAndContinue)
+                            {
+                                throw new EventDispatchException(typeof(TEvent), new[] { ex });
+                            }
+                        }
+                        else
+                        {
+                            var logger = serviceProvider.GetService(typeof(ILogger<ParallelExecutionStrategy>)) as ILogger;
+                            if (logger is not null)
+                            {
+                                s_logUnresolvedHandler(logger, descriptor.HandlerType.FullName, typeof(TEvent).FullName, null);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        if (ownsCreatedInstance)
+                        {
+                            if (instance is IAsyncDisposable asyncHandler)
+                            {
+                                await asyncHandler.DisposeAsync().ConfigureAwait(false);
+                            }
+                            else if (instance is IDisposable syncHandler)
+                            {
+                                syncHandler.Dispose();
+                            }
                         }
 
-                        Context.EventContext.MarkHandlerCompleted(eventInstance.Id, descriptor.HandlerType);
+                        if (singleScope is IAsyncDisposable asyncSingle)
+                        {
+                            await asyncSingle.DisposeAsync().ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            singleScope?.Dispose();
+                        }
                     }
-                    else
-                    {
-                        var logger = serviceProvider.GetService(typeof(ILogger<ParallelExecutionStrategy>)) as ILogger;
-                        logger?.LogWarning(
-                            "Handler '{HandlerType}' registered for event '{EventType}' could not be resolved from service provider (GetService returned null). Skipping handler.",
-                            descriptor.HandlerType.FullName,
-                            typeof(TEvent).FullName);
-                    }
+
+                    return;
                 }
-                finally
-                {
-                    singleScope?.Dispose();
-                }
-                return;
 
             default:
                 {
                     var tasks = new Task[handlers.Count];
                     ILogger? multiLogger = null;
                     bool loggerResolved = false;
-                    object loggerSync = new();
+                    Lock loggerSync = new();
+                    var failureTracker = options.ErrorPolicy == ErrorHandlingPolicy.FailFast
+                        ? new FailFastState()
+                        : null;
 
                     using var linkedCts = options.ErrorPolicy == ErrorHandlingPolicy.FailFast
                         ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
@@ -111,27 +166,33 @@ public sealed class ParallelExecutionStrategy : IExecutionStrategy
                         ? new SemaphoreSlim(options.MaxDegreeOfParallelism, options.MaxDegreeOfParallelism)
                         : null;
 
-                    object?[] preResolvedInstances = new object?[handlers.Count];
-                    if (scopeFactory == null)
+                    object?[]? preResolvedInstances = null;
+                    if (scopeFactory is null)
                     {
+                        preResolvedInstances = new object?[handlers.Count];
+                        var fallbackCache = new Dictionary<Type, object?>(handlers.Count);
                         for (int i = 0; i < handlers.Count; i++)
                         {
-                            preResolvedInstances[i] = HandlerResolutionHelper.ResolveHandler<TEvent>(serviceProvider, handlers[i]);
+                            preResolvedInstances[i] = HandlerResolutionHelper.ResolveHandler<TEvent>(
+                                serviceProvider,
+                                handlers[i],
+                                fallbackCache,
+                                isIsolatedScope: false);
                         }
                     }
 
                     for (int i = 0; i < handlers.Count; i++)
                     {
                         var desc = handlers[i];
-                        object? preResolvedInstance = scopeFactory == null ? preResolvedInstances[i] : null;
+                        object? preResolvedInstance = preResolvedInstances is not null ? preResolvedInstances[i] : null;
 
                         tasks[i] = ExecuteSingleHandlerAsync(
                             desc,
                             eventInstance,
                             scopeFactory,
-                            serviceProvider,
                             preResolvedInstance,
                             linkedCts,
+                            failureTracker,
                             () =>
                             {
                                 ILogger? loggerToUse;
@@ -146,10 +207,10 @@ public sealed class ParallelExecutionStrategy : IExecutionStrategy
                                     loggerToUse = multiLogger;
                                 }
 
-                                loggerToUse?.LogWarning(
-                                    "Handler '{HandlerType}' registered for event '{EventType}' could not be resolved from service provider (GetService returned null). Skipping handler.",
-                                    desc.HandlerType.FullName,
-                                    typeof(TEvent).FullName);
+                                if (loggerToUse is not null)
+                                {
+                                    s_logUnresolvedHandler(loggerToUse, desc.HandlerType.FullName, typeof(TEvent).FullName, null);
+                                }
                             },
                             effectiveToken,
                             throttler);
@@ -170,11 +231,18 @@ public sealed class ParallelExecutionStrategy : IExecutionStrategy
                             }
                         }
 
+                        if (cancellationToken.IsCancellationRequested &&
+                            exceptions.All(e => e is OperationCanceledException))
+                        {
+                            throw new OperationCanceledException(cancellationToken);
+                        }
+
                         if (exceptions.Count > 0)
                         {
                             if (options.ErrorPolicy == ErrorHandlingPolicy.FailFast)
                             {
-                                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+                                var primary = failureTracker?.PrimaryFailure ?? exceptions[0];
+                                ExceptionDispatchInfo.Capture(primary).Throw();
                             }
 
                             throw new EventDispatchException(typeof(TEvent), exceptions);
@@ -182,6 +250,7 @@ public sealed class ParallelExecutionStrategy : IExecutionStrategy
 
                         throw;
                     }
+
                     return;
                 }
         }
@@ -191,9 +260,9 @@ public sealed class ParallelExecutionStrategy : IExecutionStrategy
         HandlerDescriptor descriptor,
         TEvent eventInstance,
         IServiceScopeFactory? scopeFactory,
-        IServiceProvider fallbackProvider,
         object? preResolvedInstance,
         CancellationTokenSource? linkedCts,
+        FailFastState? failureTracker,
         Action onUnresolved,
         CancellationToken cancellationToken,
         SemaphoreSlim? throttler = null)
@@ -204,38 +273,72 @@ public sealed class ParallelExecutionStrategy : IExecutionStrategy
             return;
         }
 
-        if (throttler != null)
+        if (throttler is not null)
         {
             await throttler.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
         try
         {
-            if (scopeFactory != null)
+            if (scopeFactory is not null)
             {
-                using var scope = scopeFactory.CreateScope();
-                var instance = HandlerResolutionHelper.ResolveHandler<TEvent>(scope.ServiceProvider, descriptor);
-                if (instance != null)
+                var scope = scopeFactory.CreateScope();
+                object? instance = null;
+                bool ownsCreatedInstance = false;
+
+                try
                 {
-                    var vt = descriptor.TypedInvoker is HandlerInvoker<TEvent> typedInvoker
-                        ? typedInvoker(instance, eventInstance, cancellationToken)
-                        : descriptor.Invoker(instance, eventInstance, cancellationToken);
-                    if (!vt.IsCompletedSuccessfully)
+                    instance = HandlerResolutionHelper.ResolveHandler<TEvent>(
+                        scope.ServiceProvider,
+                        descriptor,
+                        out ownsCreatedInstance,
+                        isIsolatedScope: true);
+
+                    if (instance is not null)
                     {
-                        await vt.ConfigureAwait(false);
+                        var vt = descriptor.TypedInvoker is HandlerInvoker<TEvent> typedInvoker
+                            ? typedInvoker(instance, eventInstance, cancellationToken)
+                            : descriptor.Invoker(instance, eventInstance, cancellationToken);
+                        if (!vt.IsCompletedSuccessfully)
+                        {
+                            await vt.ConfigureAwait(false);
+                        }
+
+                        Context.EventContext.MarkHandlerCompleted(eventInstance.Id, descriptor.HandlerType);
+                    }
+                    else
+                    {
+                        onUnresolved();
+                    }
+                }
+                finally
+                {
+                    if (ownsCreatedInstance)
+                    {
+                        if (instance is IAsyncDisposable asyncHandler)
+                        {
+                            await asyncHandler.DisposeAsync().ConfigureAwait(false);
+                        }
+                        else if (instance is IDisposable syncHandler)
+                        {
+                            syncHandler.Dispose();
+                        }
                     }
 
-                    Context.EventContext.MarkHandlerCompleted(eventInstance.Id, descriptor.HandlerType);
-                }
-                else
-                {
-                    onUnresolved();
+                    if (scope is IAsyncDisposable asyncScope)
+                    {
+                        await asyncScope.DisposeAsync().ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        scope.Dispose();
+                    }
                 }
             }
             else
             {
                 var instance = preResolvedInstance;
-                if (instance != null)
+                if (instance is not null)
                 {
                     var vt = descriptor.TypedInvoker is HandlerInvoker<TEvent> typedInvoker
                         ? typedInvoker(instance, eventInstance, cancellationToken)
@@ -253,8 +356,16 @@ public sealed class ParallelExecutionStrategy : IExecutionStrategy
                 }
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            if (failureTracker is not null)
+            {
+                var unwrapped = ex is AggregateException agg && agg.InnerExceptions.Count == 1
+                    ? agg.InnerExceptions[0]
+                    : ex;
+                Interlocked.CompareExchange(ref failureTracker.PrimaryFailure, unwrapped, null);
+            }
+
             try { linkedCts?.Cancel(); } catch (ObjectDisposedException) { }
             throw;
         }
@@ -262,5 +373,10 @@ public sealed class ParallelExecutionStrategy : IExecutionStrategy
         {
             throttler?.Release();
         }
+    }
+
+    private sealed class FailFastState
+    {
+        public Exception? PrimaryFailure;
     }
 }

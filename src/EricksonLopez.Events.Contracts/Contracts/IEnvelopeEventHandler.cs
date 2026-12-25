@@ -18,6 +18,6 @@ public interface IEnvelopeEventHandler<in TEvent> where TEvent : IEvent
     /// </summary>
     /// <param name="envelope">The event envelope carrying payload and metadata.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
-    /// <returns>A <see cref="ValueTask"/> representing the asynchronous operation.</returns>
+    /// <returns>A <see cref="ValueTask"/> representing the asynchronous (or synchronously completed) operation.</returns>
     ValueTask HandleAsync(IEventEnvelope<TEvent> envelope, CancellationToken cancellationToken = default);
 }

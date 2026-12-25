@@ -23,9 +23,10 @@ public enum HandlerScopePolicy
     /// Reuses the ambient <see cref="System.IServiceProvider"/> scope provided by the caller without creating new scopes.
     /// </summary>
     /// <remarks>
-    /// <b>WARNING:</b> When used with parallel execution mode, concurrent handlers will share the ambient scope,
-    /// which can cause concurrency conflicts on non-thread-safe scoped dependencies (such as Entity Framework Core DbContext).
-    /// For parallel execution, <see cref="Auto"/> or <see cref="CreatePerHandler"/> is strongly recommended.
+    /// When used with parallel execution mode, concurrent handlers share the ambient scope,
+    /// which can cause concurrency conflicts on non-thread-safe scoped dependencies (such as Entity Framework Core DbContext)
+    /// and is rejected by <see cref="EventBusOptions.Validate"/>.
+    /// For parallel execution, use <see cref="Auto"/> or <see cref="CreatePerHandler"/> instead.
     /// </remarks>
     ReuseAmbientScope = 2
 }

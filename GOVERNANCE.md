@@ -2,7 +2,7 @@
 
 ## 1. Project Overview & Mission
 
-`EricksonLopez.Events` is an enterprise-grade, high-performance event-driven architectural foundation for modern .NET (`.NET 8`, `.NET 9`, `.NET 10`). Its mission is to deliver zero-allocation Domain Events, Integration Events, CloudEvents v1.0 specifications, transactional Outbox/Inbox patterns, OpenTelemetry activity propagation, and NativeAOT source-generated metadata serializers.
+`EricksonLopez.Events` is an event-driven architectural foundation for `.NET 10 LTS`. Its scope covers Domain Events, Integration Events, CloudEvents v1.0 mapping, transactional Outbox/Inbox contracts, OpenTelemetry activity propagation, and NativeAOT source-generated metadata serializers.
 
 ---
 

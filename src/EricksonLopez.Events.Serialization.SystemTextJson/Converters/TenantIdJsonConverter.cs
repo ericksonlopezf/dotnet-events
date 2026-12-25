@@ -7,7 +7,7 @@ using EricksonLopez.Events.Identifiers;
 namespace EricksonLopez.Events.Serialization.SystemTextJson.Converters;
 
 /// <summary>
-/// Provides Native AOT compatible JSON conversion for <see cref="TenantId"/>.
+/// Provides Native AOT compatible JSON conversion for <see cref="TenantId"/>, including dictionary property keys.
 /// </summary>
 public sealed class TenantIdJsonConverter : JsonConverter<TenantId>
 {
@@ -24,7 +24,14 @@ public sealed class TenantIdJsonConverter : JsonConverter<TenantId>
             throw new JsonException($"Expected string or null for {nameof(TenantId)}.");
         }
 
-        return new TenantId(reader.GetString()!);
+        try
+        {
+            return new TenantId(reader.GetString()!);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new JsonException($"Invalid {nameof(TenantId)} value: {ex.Message}", ex);
+        }
     }
 
     /// <inheritdoc />
@@ -32,5 +39,24 @@ public sealed class TenantIdJsonConverter : JsonConverter<TenantId>
     {
         ArgumentNullException.ThrowIfNull(writer);
         writer.WriteStringValue(value.Value);
+    }
+
+    /// <inheritdoc />
+    public override TenantId ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var raw = reader.GetString();
+        if (TenantId.TryParse(raw, out var id))
+        {
+            return id;
+        }
+
+        throw new JsonException($"Invalid {nameof(TenantId)} property name.");
+    }
+
+    /// <inheritdoc />
+    public override void WriteAsPropertyName(Utf8JsonWriter writer, TenantId value, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WritePropertyName(value.Value);
     }
 }

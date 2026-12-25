@@ -1,4 +1,4 @@
-# Dependabot configuration for EricksonLopez.Events
+# Copyright © Erickson Lopez. MIT License.
 version: 2
 updates:
   - package-ecosystem: "nuget"
@@ -8,19 +8,40 @@ updates:
       day: "monday"
       time: "03:00"
     open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
     groups:
       microsoft-extensions:
         patterns:
           - "Microsoft.Extensions.*"
+      roslyn:
+        patterns:
+          - "Microsoft.CodeAnalysis.*"
       opentelemetry:
         patterns:
           - "OpenTelemetry*"
       test-dependencies:
         patterns:
           - "xunit*"
-          - "FluentAssertions*"
+          - "AwesomeAssertions*"
+          - "NSubstitute*"
+          - "FsCheck*"
           - "coverlet.*"
           - "Microsoft.NET.Test.Sdk"
+    ignore:
+      # Target .NET 10 LTS toolchain; block .NET 11 STS and Roslyn .NET 11 compiler packages
+      - dependency-name: "Microsoft.CodeAnalysis*"
+        versions: [">= 5.10.0"]
+      - dependency-name: "Microsoft.Extensions.*"
+        versions: [">= 11.0.0"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        versions: [">= 11.0.0"]
+      - dependency-name: "Microsoft.AspNetCore.*"
+        versions: [">= 11.0.0"]
+      - dependency-name: "Microsoft.SourceLink.*"
+        versions: [">= 11.0.0"]
+      - dependency-name: "System.*"
+        versions: [">= 11.0.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -29,3 +50,6 @@ updates:
       day: "monday"
       time: "03:00"
     open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "ci"

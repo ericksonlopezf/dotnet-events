@@ -11,6 +11,7 @@ using EricksonLopez.Events.Identifiers;
 using EricksonLopez.Events.Metadata;
 using EricksonLopez.Events.Serialization.SystemTextJson;
 using FsCheck;
+using FsCheck.Fluent;
 using FsCheck.Xunit;
 using Xunit;
 
@@ -54,7 +55,7 @@ public sealed class CloudEventTests
         var source = new Uri("https://ordering.mycorp.internal");
         var data = new OrderCreatedIntegrationEvent(EventId.New(), Guid.NewGuid(), 149.99m, DateTimeOffset.UtcNow);
 
-        Action act = () => new CloudEvent<OrderCreatedIntegrationEvent>(
+        Action act = () => _ = new CloudEvent<OrderCreatedIntegrationEvent>(
             id: invalidId!,
             source: source,
             type: "com.mycorp.order-created",
@@ -72,7 +73,7 @@ public sealed class CloudEventTests
         var source = new Uri("https://ordering.mycorp.internal");
         var data = new OrderCreatedIntegrationEvent(EventId.New(), Guid.NewGuid(), 149.99m, DateTimeOffset.UtcNow);
 
-        Action act = () => new CloudEvent<OrderCreatedIntegrationEvent>(
+        Action act = () => _ = new CloudEvent<OrderCreatedIntegrationEvent>(
             id: "evt-123",
             source: source,
             type: invalidType!,
@@ -194,7 +195,7 @@ public sealed class CloudEventTests
     [Property]
     public Property CloudEvent_Roundtrip_ArbitraryGuidsAndPayloads_ShouldPreserveIdentity()
     {
-        return Prop.ForAll(Arb.Default.Guid(), Arb.Default.Guid(), (eventGuid, orderGuid) =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<Guid>(), ArbMap.Default.ArbFor<Guid>(), (eventGuid, orderGuid) =>
         {
             var eventId = EventId.From(eventGuid);
             var now = DateTimeOffset.UtcNow;
@@ -304,6 +305,173 @@ public sealed class CloudEventTests
 
         var envelope = cloudEvent.ToEventEnvelope();
         envelope.Metadata.CustomHeaders.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Constructor_NullSource_ShouldThrowArgumentNullException()
+    {
+        var data = new OrderCreatedIntegrationEvent(EventId.New(), Guid.NewGuid(), 10m, DateTimeOffset.UtcNow);
+        Action act = () => _ = new CloudEvent<OrderCreatedIntegrationEvent>("evt-1", source: null!, "type", data);
+        act.Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
+    public void Constructor_NullData_ShouldThrowArgumentNullException()
+    {
+        var source = new Uri("https://orders.service.internal");
+        Action act = () => _ = new CloudEvent<OrderCreatedIntegrationEvent>("evt-1", source, "type", data: null!);
+        act.Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
+    public void ConfigureForCloudEvents_NullOptions_ShouldThrow()
+    {
+        Action act = () => CloudEventsJsonSerializerOptionsExtensions.ConfigureForCloudEvents(null!);
+        act.Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
+    public void ConfigureForCloudEvents_ValidOptions_ConfiguresPropertyNameCaseInsensitive()
+    {
+        var options = new System.Text.Json.JsonSerializerOptions().ConfigureForCloudEvents();
+        options.PropertyNameCaseInsensitive.Should().BeTrue();
+    }
+
+    [Fact]
+    public void ToCloudEvent_WhenCustomHeadersEmpty_ExtensionAttributesShouldBeNull()
+    {
+        var data = new OrderCreatedIntegrationEvent(EventId.New(), Guid.NewGuid(), 10m, DateTimeOffset.UtcNow);
+        var envelope = EventEnvelope.Create(data);
+        var cloudEvent = envelope.ToCloudEvent();
+        cloudEvent.ExtensionAttributes.Should().BeNull();
+    }
+
+    [Fact]
+    public void ToCloudEvent_WhenCustomContentTypeSpecified_ShouldPreserveContentType()
+    {
+        var data = new OrderCreatedIntegrationEvent(EventId.New(), Guid.NewGuid(), 10m, DateTimeOffset.UtcNow);
+        var meta = new EventMetadataBuilder().WithContentType("application/xml").Build();
+        var envelope = EventEnvelope.Create(data, metadata: meta);
+        var cloudEvent = envelope.ToCloudEvent();
+        cloudEvent.DataContentType.Should().Be("application/xml");
+    }
+
+    [Fact]
+    public void ToCloudEvent_WhenContentTypeNull_ShouldDefaultToApplicationJson()
+    {
+        var data = new OrderCreatedIntegrationEvent(EventId.New(), Guid.NewGuid(), 10m, DateTimeOffset.UtcNow);
+        var envelope = EventEnvelope.Create(data);
+        var cloudEvent = envelope.ToCloudEvent();
+        cloudEvent.DataContentType.Should().Be("application/json");
+    }
+
+    [Fact]
+    public void ToCloudEvent_WhenIdentifiersEmpty_ShouldMapToNullInCloudEvent()
+    {
+        var data = new OrderCreatedIntegrationEvent(EventId.New(), Guid.NewGuid(), 10m, DateTimeOffset.UtcNow);
+        var envelope = EventEnvelope.Create(data);
+        var cloudEvent = envelope.ToCloudEvent();
+        cloudEvent.CorrelationId.Should().BeNull();
+        cloudEvent.CausationId.Should().BeNull();
+        cloudEvent.TenantId.Should().BeNull();
+    }
+
+    [Fact]
+    public void ToCloudEvent_WhenIdentifiersNonEmpty_ShouldMapToValuesInCloudEvent()
+    {
+        var data = new OrderCreatedIntegrationEvent(EventId.New(), Guid.NewGuid(), 10m, DateTimeOffset.UtcNow);
+        var meta = new EventMetadataBuilder()
+            .WithCorrelationId(CorrelationId.From("corr-123"))
+            .WithCausationId(CausationId.From("caus-456"))
+            .WithTenantId(TenantId.From("tenant-789"))
+            .Build();
+        var envelope = EventEnvelope.Create(data, metadata: meta);
+        var cloudEvent = envelope.ToCloudEvent();
+        cloudEvent.CorrelationId.Should().Be("corr-123");
+        cloudEvent.CausationId.Should().Be("caus-456");
+        cloudEvent.TenantId.Should().Be("tenant-789");
+    }
+
+    [Fact]
+    public void ToEventEnvelope_WhenDataSchemaHasVersion_ShouldParseVersionCorrectly()
+    {
+        var data = new OrderCreatedIntegrationEvent(EventId.New(), Guid.NewGuid(), 10m, DateTimeOffset.UtcNow);
+        var cloudEvent = new CloudEvent<OrderCreatedIntegrationEvent>(
+            id: "evt-v3",
+            source: new Uri("https://orders.service.internal"),
+            type: "ordering.order-created",
+            data: data,
+            dataSchema: new Uri("https://schemas.example.com/orders/v3"));
+
+        var envelope = cloudEvent.ToEventEnvelope();
+        envelope.Version.Value.Should().Be(3u);
+    }
+
+    [Fact]
+    public void ToEventEnvelope_WhenDataSchemaHasInvalidOrZeroVersion_ShouldDefaultToV1()
+    {
+        var data = new OrderCreatedIntegrationEvent(EventId.New(), Guid.NewGuid(), 10m, DateTimeOffset.UtcNow);
+        var cloudEvent1 = new CloudEvent<OrderCreatedIntegrationEvent>(
+            id: "evt-vABC",
+            source: new Uri("https://orders.service.internal"),
+            type: "ordering.order-created",
+            data: data,
+            dataSchema: new Uri("https://schemas.example.com/orders/vABC"));
+        cloudEvent1.ToEventEnvelope().Version.Value.Should().Be(1u);
+
+        var cloudEvent2 = new CloudEvent<OrderCreatedIntegrationEvent>(
+            id: "evt-v0",
+            source: new Uri("https://orders.service.internal"),
+            type: "ordering.order-created",
+            data: data,
+            dataSchema: new Uri("https://schemas.example.com/orders/v0"));
+        cloudEvent2.ToEventEnvelope().Version.Value.Should().Be(1u);
+
+        var cloudEventAtRoot = new CloudEvent<OrderCreatedIntegrationEvent>(
+            id: "evt-v-root",
+            source: new Uri("https://orders.service.internal"),
+            type: "ordering.order-created",
+            data: data,
+            dataSchema: new Uri("/v5", UriKind.Relative));
+        cloudEventAtRoot.ToEventEnvelope().Version.Value.Should().Be(5u);
+    }
+
+    [Fact]
+    public void ToEventEnvelope_WhenTimeSpecified_ShouldUseCloudEventTimeOverDataOccurredAt()
+    {
+        var dataOccurredAt = DateTimeOffset.UtcNow.AddDays(-2);
+        var cloudEventTime = DateTimeOffset.UtcNow.AddDays(-1);
+        var data = new OrderCreatedIntegrationEvent(EventId.New(), Guid.NewGuid(), 10m, dataOccurredAt);
+        var cloudEvent = new CloudEvent<OrderCreatedIntegrationEvent>(
+            id: "evt-time",
+            source: new Uri("https://orders.service.internal"),
+            type: "ordering.order-created",
+            data: data,
+            time: cloudEventTime);
+
+        var envelope = cloudEvent.ToEventEnvelope();
+        envelope.OccurredAt.Should().Be(cloudEventTime);
+    }
+
+    [Fact]
+    public void ToEventEnvelope_WhenContentTypeNullOrDefault_ShouldHandleCorrectly()
+    {
+        var data = new OrderCreatedIntegrationEvent(EventId.New(), Guid.NewGuid(), 10m, DateTimeOffset.UtcNow);
+        var cloudEventNull = new CloudEvent<OrderCreatedIntegrationEvent>(
+            id: "evt-type-null",
+            source: new Uri("https://orders.service.internal"),
+            type: "ordering.order-created",
+            data: data,
+            dataContentType: null);
+        cloudEventNull.ToEventEnvelope().Metadata.ContentType.Should().Be("application/json");
+
+        var cloudEventCustom = new CloudEvent<OrderCreatedIntegrationEvent>(
+            id: "evt-type-custom",
+            source: new Uri("https://orders.service.internal"),
+            type: "ordering.order-created",
+            data: data,
+            dataContentType: "application/cloudevents+json");
+        cloudEventCustom.ToEventEnvelope().Metadata.ContentType.Should().Be("application/cloudevents+json");
     }
 }
 

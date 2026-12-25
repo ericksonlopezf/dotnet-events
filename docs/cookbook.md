@@ -1,31 +1,31 @@
 # EricksonLopez.Events Cookbook
 
-Official collection of architectural recipes and practical patterns for building event-driven systems, Domain-Driven Design (DDD), Clean Architecture, and 100% Native AOT-compatible applications on .NET 8, .NET 9, and .NET 10.
+Official collection of production recipes and practical patterns for building event-driven systems, Domain-Driven Design (DDD), Clean Architecture, W3C OpenTelemetry propagation, and 100% Native AOT-compatible applications on .NET 10 LTS.
 
 ---
 
 ## Table of Contents
 
-1. [Recipe 1: Pure Domain Events with EventId (Guid v7)](#recipe-1-pure-domain-events-with-eventid-guid-v7)
+1. [Recipe 1: Pure Domain Events with EventId (UUIDv7)](#recipe-1-pure-domain-events-with-eventid-uuidv7)
 2. [Recipe 2: Metadata Enrichment with EventMetadataBuilder](#recipe-2-metadata-enrichment-with-eventmetadatabuilder)
 3. [Recipe 3: In-Process Dispatch with IEventBus and Dependency Injection](#recipe-3-in-process-dispatch-with-ieventbus-and-dependency-injection)
 4. [Recipe 4: Concurrent Execution Strategies (Sequential vs Parallel)](#recipe-4-concurrent-execution-strategies-sequential-vs-parallel)
 5. [Recipe 5: Resilience and Error Handling with ErrorHandlingPolicy](#recipe-5-resilience-and-error-handling-with-errorhandlingpolicy)
 6. [Recipe 6: Pipeline Interception with Custom Middlewares](#recipe-6-pipeline-interception-with-custom-middlewares)
 7. [Recipe 7: Native AOT Serialization and Deserialization without Reflection](#recipe-7-native-aot-serialization-and-deserialization-without-reflection)
-8. [Recipe 8: Interoperability with CloudEvents v1.0](#recipe-8-interoperability-with-cloudevents-v10)
+8. [Recipe 8: Interoperability with CNCF CloudEvents v1.0.2](#recipe-8-interoperability-with-cncf-cloudevents-v102)
 9. [Recipe 9: Isolated Unit Tests with the Testing DSL](#recipe-9-isolated-unit-tests-with-the-testing-dsl)
-10. [Recipe 10: Transactional Integration with Outbox and Idempotent Inbox](#recipe-10-transactional-integration-with-outbox-and-idempotent-inbox)
+10. [Recipe 10: Polymorphic Outbox Envelopes and W3C Trace Context Propagation](#recipe-10-polymorphic-outbox-envelopes-and-w3c-trace-context-propagation)
 
 ---
 
-## Recipe 1: Pure Domain Events with EventId (Guid v7)
+## Recipe 1: Pure Domain Events with EventId (UUIDv7)
 
 ### Problem
-In DDD and Clean Architecture architectures, aggregates emit domain events that must be immutable, temporally sortable, and completely decoupled from transport infrastructure or mediation libraries.
+In DDD and Clean Architecture, aggregates emit domain events that must be immutable, chronologically sortable for B-Tree indexes, and completely decoupled from transport brokers or reflection-based mediators.
 
 ### Solution
-Implement `IDomainEvent` in immutable records using `EventId` (based on GUID Version 7) to guarantee monotonic chronological ordering and zero heap allocations.
+Implement `IDomainEvent` in immutable `sealed record` types using `EventId.New()` (monotonic RFC 9562 UUID Version 7) so aggregates emit pure facts without infrastructure dependencies.
 
 ### Complete Code
 ```csharp
@@ -73,29 +73,28 @@ public sealed class Order
 }
 ```
 
-### Step-by-Step
-1. `OrderPlacedDomainEvent` implements `IDomainEvent` (`IEvent`), inheriting the essential `Id` and `OccurredAt` fields.
-2. `EventId.New()` is generated, which internally uses `Guid.CreateVersion7()` on .NET 9 and later (or `Guid.NewGuid()` on .NET 8).
-3. The aggregate root `Order` stores events internally and exposes them via `IReadOnlyCollection<IDomainEvent>`.
-4. The `ClearDomainEvents()` method allows the dispatcher to clear events once they have been persisted or published.
+### Explanation
+1. `OrderPlacedDomainEvent` implements `IDomainEvent` (which inherits `IEvent`), providing `Id` and `OccurredAt`.
+2. `EventId.New()` combines .NET 10 `Guid.CreateVersion7()` with a lock-free sub-millisecond monotonic counter so rapid emissions remain strictly ordered.
+3. The aggregate stores events internally and exposes a read-only view (`DomainEvents`) until the application layer dispatches or persists them and calls `ClearDomainEvents()`.
 
 ### Best Practices
-- Use `sealed record` for events to enforce semantic value immutability.
-- Keep domain events within the `Domain` layer without transport dependencies.
+- Model domain events as `sealed record` or `readonly record struct` with immutable collections (`ImmutableArray<T>` or `IReadOnlyList<T>`) to satisfy Roslyn analyzers `ELE001` and `ELE006`.
+- Keep `IDomainEvent` strictly inside the `Domain` layer; translate to `IIntegrationEvent` at the application boundary (`ELE005`).
 
-### Common Mistakes
-- ❌ Using `Guid.NewGuid()` (Guid v4) directly in your event constructors instead of `EventId.New()`. On .NET 9+, `EventId.New()` uses `Guid.CreateVersion7()` for chronological ordering; on .NET 8, it falls back to `Guid.NewGuid()` but keeps all the type-safety guarantees of `EventId`.
-- ❌ Modifying event properties after creation.
+### Common Pitfalls
+- Using `Guid.NewGuid()` (random UUIDv4) instead of `EventId.New()`, which destroys chronological ordering and causes database B-Tree index fragmentation.
+- Exposing mutable setters or `List<T>` properties on event contracts, which triggers compile-time `ELE001` errors or `ELE006` warnings.
 
 ---
 
 ## Recipe 2: Metadata Enrichment with EventMetadataBuilder
 
 ### Problem
-Ambient context (distributed correlation, causation, multitenant identifier, and custom headers) must be attached to events without contaminating the business payload contract.
+Distributed correlation, causation chains, tenant isolation keys, and transport headers must accompany events across boundaries without polluting business payload schemas.
 
 ### Solution
-Use `EventMetadataBuilder` to compose an immutable `EventMetadata` instance optimized with `FrozenDictionary` and wrap the event inside `EventEnvelope<TEvent>`.
+Use `EventMetadataBuilder` to construct an immutable `EventMetadata` instance backed by `FrozenDictionary`, and wrap the payload with `EventEnvelope.Create<TEvent>()`.
 
 ### Complete Code
 ```csharp
@@ -125,7 +124,7 @@ public static class MetadataRecipe
         CausationId causationId,
         TenantId tenantId)
     {
-        var metadata = new EventMetadataBuilder()
+        EventMetadata metadata = new EventMetadataBuilder()
             .WithCorrelationId(correlationId)
             .WithCausationId(causationId)
             .WithTenantId(tenantId)
@@ -140,25 +139,28 @@ public static class MetadataRecipe
 }
 ```
 
-### Step-by-Step
-1. The integration event is declared decorated with `[EventName]`, `[EventVersion]`, and `[EventSource]`.
-2. `EventMetadataBuilder` is instantiated and fluent methods are chained (`WithCorrelationId`, `WithTenantId`, etc.).
-3. `.Build()` is invoked, which freezes custom headers in a `FrozenDictionary<string, string>`.
-4. `EventEnvelope.Create(invoiceEvent, metadata)` is invoked to create the strongly typed envelope.
+### Explanation
+1. `[EventName]`, `[EventVersion]`, and `[EventSource]` establish explicit wire identity independent of CLR namespaces.
+2. `EventMetadataBuilder` validates identifiers and headers against ASCII control characters before freezing `CustomHeaders` into a `FrozenDictionary<string, string>` on `Build()`.
+3. `EventEnvelope.Create(invoiceEvent, metadata)` resolves semantic type and version from `StaticEventTypeRegistry` and returns an immutable `EventEnvelope<InvoiceIssuedIntegrationEvent>`.
 
 ### Best Practices
-- Use `CorrelationId` throughout the entire async flow for end-to-end traceability.
-- Use `CausationId` pointing to the immediate preceding command or event that caused the emission.
+- Derive downstream child metadata using `EventMetadata.CreateChildFrom(parentEnvelope)` to propagate `CorrelationId` and `TenantId` automatically while linking `CausationId` to the parent `EventId`.
+- Use `StaticEventTypeRegistry.Freeze()` at startup after registering all descriptors to prevent runtime registry tampering.
+
+### Common Pitfalls
+- Embedding correlation or tenant fields directly into every event payload when ambient `EventMetadata` and `EventContext` already carry them uniformly.
+- Passing raw unvalidated control characters (`\r`, `\n`, `\0`) into header keys or identifiers, which throws `ArgumentException`.
 
 ---
 
 ## Recipe 3: In-Process Dispatch with IEventBus and Dependency Injection
 
 ### Problem
-Dispatch events within the process asynchronously to multiple subscribers registered in the `Microsoft.Extensions.DependencyInjection` container without using runtime reflection.
+An application needs to dispatch events asynchronously to multiple DI-registered subscribers without runtime assembly scanning or reflection overhead.
 
 ### Solution
-Configure `AddEventBus` and register handlers via `AddEventHandler<TEvent, THandler>`, injecting `IEventBus` in application services.
+Register `AddEventBus()` and `AddEventHandler<TEvent, THandler>()` (or compile-time `AddGeneratedEventHandlers()`), then publish via `IEventBus`.
 
 ### Complete Code
 ```csharp
@@ -197,9 +199,9 @@ public sealed class AuditRegistrationHandler : IEventHandler<UserRegisteredEvent
     }
 }
 
-public static class Program
+public static class DispatchRecipe
 {
-    public static async Task Main()
+    public static async Task RunAsync()
     {
         var services = new ServiceCollection();
 
@@ -213,38 +215,42 @@ public static class Program
         services.AddEventHandler<UserRegisteredEvent, SendWelcomeEmailHandler>();
         services.AddEventHandler<UserRegisteredEvent, AuditRegistrationHandler>();
 
-        using var serviceProvider = services.BuildServiceProvider();
-        using var scope = serviceProvider.CreateScope();
+        using ServiceProvider serviceProvider = services.BuildServiceProvider();
+        using IServiceScope scope = serviceProvider.CreateScope();
 
-        var eventBus = scope.ServiceProvider.GetRequiredService<IEventBus>();
-
+        IEventBus eventBus = scope.ServiceProvider.GetRequiredService<IEventBus>();
         var evt = new UserRegisteredEvent(EventId.New(), "usr_123", "alice@example.com", DateTimeOffset.UtcNow);
-        await eventBus.PublishAsync(evt);
+        await eventBus.PublishAsync(evt, CancellationToken.None);
     }
 }
 ```
 
-### Step-by-Step
-1. Register the bus with `services.AddEventBus(...)`.
-2. Register each handler with `services.AddEventHandler<TEvent, THandler>()`.
-3. Inject `IEventBus` into the service that needs to publish.
-4. Invoke `await eventBus.PublishAsync(evt)`.
+### Explanation
+1. `AddEventBus` configures `EventBusOptions`, validates invariants via `options.Validate()`, and registers `IHandlerRegistry` and scoped `IEventBus` / `IEventPublisher`.
+2. `AddEventHandler<TEvent, THandler>` emits a precompiled `HandlerInvoker<TEvent>` delegate (zero reflection and zero value-type boxing).
+3. Calling `PublishAsync` resolves handlers from the active DI scope and awaits each `ValueTask` with cooperative `CancellationToken` support.
+
+### Best Practices
+- Reference `EricksonLopez.Events.Generators` and call `services.AddGeneratedEventHandlers()` in large applications so handlers are discovered at compile time.
+- Resolve `IEventBus` from a request or job `IServiceScope` rather than the root container so scoped dependencies like `DbContext` are properly bounded.
+
+### Common Pitfalls
+- Defining handlers as `struct` or `record struct` (rejected at compile time by analyzer `ELE007`).
+- Ignoring `CancellationToken` inside asynchronous handlers, preventing graceful shutdown or `FailFast` cancellation.
 
 ---
 
 ## Recipe 4: Concurrent Execution Strategies (Sequential vs Parallel)
 
 ### Problem
-Different scenarios require different execution behaviors: operations with strict ordering dependencies require sequential execution, while independent notifications require concurrent parallel execution to maximize throughput.
+Ordered domain side effects must execute deterministically one after another, whereas independent I/O notifications should execute concurrently with bounded parallelism and safe DI scopes.
 
 ### Solution
-Configure the `ExecutionMode` option in `EventBusOptions` with `EventExecutionMode.Sequential` or `EventExecutionMode.Parallel`.
+Configure `EventBusOptions.ExecutionMode`, `ScopePolicy`, and `MaxDegreeOfParallelism` to select sequential or bounded parallel execution safely.
 
 ### Complete Code
 ```csharp
 using System;
-using System.Threading;
-using System.Threading.Tasks;
 using EricksonLopez.Events.Bus.Configuration;
 using EricksonLopez.Events.Bus.Extensions;
 using EricksonLopez.Events.Contracts;
@@ -257,41 +263,52 @@ public sealed record PaymentReceivedEvent(EventId Id, decimal Amount, DateTimeOf
 
 public static class ExecutionModeRecipe
 {
-    public static IServiceProvider ConfigureSequentialBus()
+    public static ServiceProvider ConfigureSequentialBus()
     {
         var services = new ServiceCollection();
         services.AddEventBus(opts =>
         {
-            opts.ExecutionMode = EventExecutionMode.Sequential; // Deterministic
+            opts.ExecutionMode = EventExecutionMode.Sequential;
+            opts.ScopePolicy = HandlerScopePolicy.ReuseAmbientScope;
         });
         return services.BuildServiceProvider();
     }
 
-    public static IServiceProvider ConfigureParallelBus()
+    public static ServiceProvider ConfigureParallelBus()
     {
         var services = new ServiceCollection();
         services.AddEventBus(opts =>
         {
-            opts.ExecutionMode = EventExecutionMode.Parallel; // Concurrent with Task.WhenAll
+            opts.ExecutionMode = EventExecutionMode.Parallel;
+            opts.ScopePolicy = HandlerScopePolicy.CreatePerHandler;
+            opts.MaxDegreeOfParallelism = 4;
         });
         return services.BuildServiceProvider();
     }
 }
 ```
 
+### Explanation
+1. `EventExecutionMode.Sequential` invokes handlers in registration order, allowing safe reuse of the ambient transaction/DI scope.
+2. `EventExecutionMode.Parallel` runs handlers concurrently via `Task.WhenAll`, bounded by `MaxDegreeOfParallelism`, and isolates each handler in its own `IServiceScope` (`HandlerScopePolicy.Auto` or `CreatePerHandler`).
+
 ### Best Practices
-- Use `EventExecutionMode.Sequential` when handlers access non-thread-safe resources within the same scope (e.g. `DbContext`).
-- Use `EventExecutionMode.Parallel` when handlers are completely independent or perform pure async I/O.
+- Use `EventExecutionMode.Sequential` whenever handlers share a single unit-of-work `DbContext` or require deterministic ordering.
+- Set `MaxDegreeOfParallelism` to a positive bound when parallel handlers perform external HTTP or I/O calls.
+
+### Common Pitfalls
+- Pairing `EventExecutionMode.Parallel` with `HandlerScopePolicy.ReuseAmbientScope`: `EventBusOptions.Validate()` rejects this combination with `InvalidOperationException` to prevent concurrent `DbContext` corruption.
+- Using non-thread-safe shared singleton state across parallel handlers without synchronization primitives (`Interlocked` or `ConcurrentQueue`).
 
 ---
 
 ## Recipe 5: Resilience and Error Handling with ErrorHandlingPolicy
 
 ### Problem
-When publishing an event to multiple handlers, if one of them fails, a decision must be made: abort immediately or allow the other handlers to finish processing, accumulating all errors for later diagnosis.
+When multiple handlers process the same event, a single transient failure should optionally allow sibling handlers to finish and report all exceptions together rather than aborting silently or losing earlier errors.
 
 ### Solution
-Configure `ErrorHandlingPolicy.AggregateAndContinue` in `EventBusOptions` and catch `EventDispatchException`.
+Configure `ErrorHandlingPolicy.AggregateAndContinue` in `EventBusOptions` and catch `EventDispatchException` to inspect `EventType` and `InnerExceptions`.
 
 ### Complete Code
 ```csharp
@@ -311,35 +328,46 @@ public sealed record CustomerDeactivatedEvent(EventId Id, string CustomerId, Dat
 
 public static class ResilienceRecipe
 {
-    public static async Task DispatchWithResilienceAsync(IEventBus bus, CustomerDeactivatedEvent evt)
+    public static async Task DispatchWithResilienceAsync(IEventBus bus, CustomerDeactivatedEvent evt, CancellationToken ct)
     {
         try
         {
-            await bus.PublishAsync(evt);
+            await bus.PublishAsync(evt, ct);
         }
         catch (EventDispatchException ex)
         {
-            Console.WriteLine($"Dispatch error for event '{ex.EventType.Name}': {ex.Message}");
-            Console.WriteLine($"Total failed handlers: {ex.InnerExceptions.Count}");
+            Console.WriteLine($"Dispatch failed for event '{ex.EventType.Name}' ({ex.InnerExceptions.Count} handler failure(s)).");
 
-            foreach (var inner in ex.InnerExceptions)
+            foreach (Exception inner in ex.InnerExceptions)
             {
-                Console.WriteLine($"  -> Exception: {inner.GetType().Name} - {inner.Message}");
+                Console.WriteLine($"  -> Exception type: {inner.GetType().Name}");
             }
         }
     }
 }
 ```
 
+### Explanation
+1. Under `ErrorHandlingPolicy.AggregateAndContinue`, `SequentialExecutionStrategy` and `ParallelExecutionStrategy` execute every registered handler even when one or more throw.
+2. Any non-cancellation failures are collected into a single `EventDispatchException` (a subclass of `AggregateException`) exposing `EventType` and `InnerExceptions`.
+
+### Best Practices
+- Use `ErrorHandlingPolicy.FailFast` inside transactional units of work where any failure must abort immediately, and `AggregateAndContinue` for best-effort side-effect fan-out.
+- Distinguish `OperationCanceledException` (cooperative cancellation) from domain or transient handler failures.
+
+### Common Pitfalls
+- Assuming `ParallelExecutionStrategy` swallows single-handler failures: in v3.0.0+, single-handler faults under `AggregateAndContinue` also wrap into `EventDispatchException`.
+- Catching `EventDispatchException` when `ErrorPolicy` is `FailFast`, which rethrows the primary inner exception directly instead.
+
 ---
 
 ## Recipe 6: Pipeline Interception with Custom Middlewares
 
 ### Problem
-Cross-cutting concerns must be implemented (structured logging, latency measurement, ambient context enrichment) around the execution of all events in the bus.
+Cross-cutting behaviors such as structured logging, payload validation, timing, and recursion depth limiting must wrap all event dispatches consistently without duplicating boilerplate in every handler.
 
 ### Solution
-Implement `IEventMiddleware` and register it in the container via `AddEventMiddleware<TMiddleware>()`.
+Implement `IEventMiddleware` and register it via `AddEventMiddleware<TMiddleware>(lifetime)`.
 
 ### Complete Code
 ```csharp
@@ -384,20 +412,33 @@ public static class MiddlewareRegistration
     public static void ConfigurePipeline(IServiceCollection services)
     {
         services.AddEventBus();
-        services.AddEventMiddleware<StopwatchLoggingMiddleware>();
+        services.AddEventMiddleware<StopwatchLoggingMiddleware>(ServiceLifetime.Singleton);
+        services.AddEventMiddleware<CausationDepthLimitMiddleware>(ServiceLifetime.Singleton);
     }
 }
 ```
+
+### Explanation
+1. `MiddlewarePipeline.Build<TEvent>()` compiles the registered `IEventMiddleware` list into a lightweight delegate chain terminating at the execution strategy.
+2. `AddEventMiddleware<TMiddleware>(ServiceLifetime.Singleton)` statically verifies at registration time that singleton middlewares contain no mutable non-`readonly` fields or non-thread-safe collections (`List<T>`, `Dictionary<,>`, arrays).
+
+### Best Practices
+- Keep singleton middlewares completely stateless or backed exclusively by `AsyncLocal<T>` / concurrent collections.
+- Use `CausationDepthLimitMiddleware` when re-entrant events cross async or messaging hops to enforce `X-Causation-Depth`.
+
+### Common Pitfalls
+- Registering a stateful middleware with mutable instance fields as `ServiceLifetime.Singleton`, which fails fast at startup with `InvalidOperationException`.
+- Forgetting to invoke `await nextHandler(eventInstance, cancellationToken)` when the middleware is not intentionally short-circuiting.
 
 ---
 
 ## Recipe 7: Native AOT Serialization and Deserialization without Reflection
 
 ### Problem
-In applications compiled with Native AOT and Trimming enabled, reflection-based serialization fails at runtime.
+Applications published with `<PublishAot>true</PublishAot>` and trimming enabled fail at runtime if `System.Text.Json` attempts reflection-based contract resolution or `MakeGenericType` converter instantiation.
 
 ### Solution
-Use `System.Text.Json` Source Generators together with the dedicated converters provided in `EricksonLopez.Events.Serialization.SystemTextJson`.
+Declare a compile-time `JsonSerializerContext` configured with the converters from `EricksonLopez.Events.Serialization.SystemTextJson` and pass `EventsJsonSerializerOptionsExtensions.CreateDefaultOptions()`.
 
 ### Complete Code
 ```csharp
@@ -409,6 +450,7 @@ using EricksonLopez.Events.Contracts;
 using EricksonLopez.Events.Envelopes;
 using EricksonLopez.Events.Identifiers;
 using EricksonLopez.Events.Metadata;
+using EricksonLopez.Events.Serialization.SystemTextJson;
 using EricksonLopez.Events.Serialization.SystemTextJson.Converters;
 
 namespace MyProject.Serialization;
@@ -448,32 +490,50 @@ public sealed partial class FinanceJsonContext : JsonSerializerContext
 
 public static class AotSerializationHelper
 {
+    private static readonly FinanceJsonContext Context =
+        new(EventsJsonSerializerOptionsExtensions.CreateDefaultOptions());
+
     public static string SerializeEnvelope(EventEnvelope<PaymentReceivedIntegrationEvent> envelope)
     {
-        return JsonSerializer.Serialize(envelope, FinanceJsonContext.Default.EventEnvelopePaymentReceivedIntegrationEvent);
+        return JsonSerializer.Serialize(envelope, Context.EventEnvelopePaymentReceivedIntegrationEvent);
     }
 
     public static EventEnvelope<PaymentReceivedIntegrationEvent>? DeserializeEnvelope(string json)
     {
-        return JsonSerializer.Deserialize(json, FinanceJsonContext.Default.EventEnvelopePaymentReceivedIntegrationEvent);
+        return JsonSerializer.Deserialize(json, Context.EventEnvelopePaymentReceivedIntegrationEvent);
     }
 }
 ```
 
+### Explanation
+1. `[JsonSerializable(typeof(EventEnvelope<PaymentReceivedIntegrationEvent>))]` generates compile-time `JsonTypeInfo<T>` metadata with zero runtime reflection.
+2. When `EricksonLopez.Events.Generators` is referenced, `GeneratedEventEnvelopeConverterInitializer` also emits a `[ModuleInitializer]` calling `EventEnvelopeJsonConverterFactory.RegisterConverter<TEvent>()` for every `class` and `readonly record struct` event.
+3. All six identifier converters implement `ReadAsPropertyName` and `WriteAsPropertyName`, enabling AOT-safe `Dictionary<EventId, T>` and `Dictionary<TenantId, T>` serialization.
+
+### Best Practices
+- Always serialize and deserialize using `JsonTypeInfo<T>` properties on your `JsonSerializerContext` rather than reflection-based `JsonSerializer.Serialize<T>(value, options)` overloads.
+- Use `new EventMetadataJsonConverter(maxCustomHeaders)` to enforce strict wire limits on untrusted payloads.
+
+### Common Pitfalls
+- Omitting `EventEnvelope<TEvent>` or `TEvent` from `[JsonSerializable]` attributes, resulting in `NotSupportedException` under Native AOT.
+- Constructing `EventEnvelope<TEvent>` for a `readonly record struct` event under Native AOT without referencing `EricksonLopez.Events.Generators` or calling `options.AddEventEnvelopeConverter<TEvent>()`.
+
 ---
 
-## Recipe 8: Interoperability with CloudEvents v1.0
+## Recipe 8: Interoperability with CNCF CloudEvents v1.0.2
 
 ### Problem
-Events must be sent through industry-standard brokers (Knative, Azure Event Grid, Apache Kafka, AWS EventBridge) following the CloudEvents v1.0 specification.
+Events must traverse heterogeneous cloud gateways and brokers (Azure Event Grid, AWS EventBridge, Knative, Kafka) using the CNCF CloudEvents v1.0 JSON schema without losing correlation, causation, tenant context, or schema version.
 
 ### Solution
-Use the `ToCloudEvent()` and `ToEventEnvelope()` extension methods from `EricksonLopez.Events.CloudEvents`.
+Use `ToCloudEvent()`, `ToEventEnvelope()`, and `AddCloudEventsJsonContext()` from `EricksonLopez.Events.CloudEvents`.
 
 ### Complete Code
 ```csharp
 using System;
+using System.Text.Json;
 using EricksonLopez.Events.CloudEvents;
+using EricksonLopez.Events.CloudEvents.Serialization;
 using EricksonLopez.Events.Contracts;
 using EricksonLopez.Events.Envelopes;
 using EricksonLopez.Events.Identifiers;
@@ -487,44 +547,63 @@ public static class CloudEventsRecipe
 {
     public static CloudEvent<SensorReadingEvent> ExportToCloudEvent(SensorReadingEvent payload)
     {
-        var metadata = new EventMetadataBuilder()
+        EventMetadata metadata = new EventMetadataBuilder()
             .WithCorrelationId(CorrelationId.New())
             .WithSource("https://iot.mycompany.com/sensors/sensor-01")
             .WithTenantId(TenantId.From("tenant-iot-primary"))
             .Build();
 
-        var envelope = EventEnvelope.Create(payload, metadata);
+        EventEnvelope<SensorReadingEvent> envelope = EventEnvelope.Create(payload, metadata);
 
-        // Conversion to CloudEvents v1.0
-        CloudEvent<SensorReadingEvent> cloudEvent = envelope.ToCloudEvent(
-            schemaBaseUri: new Uri("https://schemas.mycompany.com/"));
-
-        return cloudEvent;
+        return envelope.ToCloudEvent(
+            defaultSource: new Uri("https://iot.mycompany.com"),
+            schemaBaseUri: new Uri("https://schemas.mycompany.com/"),
+            subject: $"sensors/{payload.DeviceId}");
     }
 
     public static EventEnvelope<SensorReadingEvent> ImportFromCloudEvent(CloudEvent<SensorReadingEvent> cloudEvent)
     {
-        // Reverse conversion
         return cloudEvent.ToEventEnvelope();
+    }
+
+    public static string SerializeStandardCloudEvent(CloudEvent<string> cloudEvent)
+    {
+        JsonSerializerOptions options = new JsonSerializerOptions().AddCloudEventsJsonContext();
+        return JsonSerializer.Serialize(cloudEvent, CloudEventsJsonSerializerContext.Default.CloudEventString);
     }
 }
 ```
+
+### Explanation
+1. `ToCloudEvent()` maps `Id`, `Type`, `OccurredAt` (UTC), `Source`, `Subject`, `DataSchema` (`schemas/{type}/v{version}`), `CorrelationId`, `CausationId`, `TenantId`, and normalized extension attributes (`^[a-z0-9]{1,20}$`).
+2. `ToEventEnvelope()` restores the native `EventEnvelope<TEvent>`, preserving any non-UUID `id` under `CloudEventExtensions.OriginalCloudEventIdHeader` (`originalceid`) and parsing `/v{N}` from `DataSchema`.
+3. `AddCloudEventsJsonContext()` attaches `CloudEventsJsonSerializerContext.Default` to `TypeInfoResolverChain` for zero-reflection serialization of `CloudEvent<JsonElement>`, `CloudEvent<string>`, and `CloudEvent<byte[]>`.
+
+### Best Practices
+- Ensure custom header keys normalize uniquely to lowercase alphanumeric names of at most 20 characters (`MaxExtensionAttributeNameLength`) before exporting to CloudEvents.
+- Always supply `DataSchema` with a `/v{N}` suffix when exporting v2+ contracts so `ToEventEnvelope()` restores the exact schema version.
+
+### Common Pitfalls
+- Having two custom headers that differ only by hyphens or casing (e.g., `x-tenant-tag` and `X_Tenant_Tag`) with different values, which throws `InvalidOperationException` on key normalization collision.
+- Supplying a `specversion` other than `"1.0"` on incoming JSON, which `CloudEvent<TData>.SpecVersion` rejects with `JsonException`.
 
 ---
 
 ## Recipe 9: Isolated Unit Tests with the Testing DSL
 
 ### Problem
-Testing application services and aggregates that emit events without needing to spin up dependency injection containers or complex mocks.
+Unit tests for domain aggregates and application services need deterministic verification of emitted events, metadata propagation, handler timing, and failure behavior without heavy mocking frameworks or DI container spin-up.
 
 ### Solution
-Use `FakeEventPublisher`, `TestEventHandler<T>`, and `EventTestBuilder` provided in `EricksonLopez.Events.Testing`.
+Use `FakeEventPublisher`, `TestEventHandler<TEvent>`, and `EventTestBuilder.For<TEvent>()` from `EricksonLopez.Events.Testing`.
 
 ### Complete Code
 ```csharp
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using EricksonLopez.Events.Contracts;
+using EricksonLopez.Events.Envelopes;
 using EricksonLopez.Events.Identifiers;
 using EricksonLopez.Events.Testing;
 
@@ -538,87 +617,158 @@ public sealed class UserManagementService
 
     public UserManagementService(IEventPublisher publisher) => _publisher = publisher;
 
-    public async Task BanUserAsync(string userId, string reason)
+    public async Task BanUserAsync(string userId, string reason, CancellationToken ct)
     {
         var evt = new UserBannedEvent(EventId.New(), userId, reason, DateTimeOffset.UtcNow);
-        await _publisher.PublishAsync(evt);
+        await _publisher.PublishAsync(evt, ct);
     }
 }
 
 public static class TestingRecipe
 {
-    public static async Task TestUserBanPublishing()
+    public static async Task VerifyUserBanPublishingAsync()
     {
-        // 1. Arrange
         var fakePublisher = new FakeEventPublisher();
         var service = new UserManagementService(fakePublisher);
 
-        // 2. Act
-        await service.BanUserAsync("user_456", "Violation of terms");
+        await service.BanUserAsync("user_456", "Violation of terms", CancellationToken.None);
 
-        // 3. Fluent Assert
         fakePublisher
             .ShouldHavePublished<UserBannedEvent>()
             .ShouldHavePublished<UserBannedEvent>(e => e.UserId == "user_456" && e.Reason == "Violation of terms")
             .ShouldHavePublishedCount<UserBannedEvent>(1);
+
+        EventEnvelope<UserBannedEvent> synthetic = EventTestBuilder
+            .For(fakePublisher.GetSingleEvent<UserBannedEvent>())
+            .WithCorrelationId("test-corr-01")
+            .WithTenantId("tenant-test")
+            .Build();
+
+        var spyHandler = new TestEventHandler<UserBannedEvent>();
+        await spyHandler.HandleAsync(synthetic.Payload, CancellationToken.None);
     }
 }
 ```
 
+### Explanation
+1. `FakeEventPublisher` implements `IEventBus` (`IEventPublisher`), records every published event and `EventEnvelope`, and exposes fluent assertions (`ShouldHavePublished`, `ShouldNotHavePublished`, `ShouldHavePublishedCount`, `GetSingleEvent`).
+2. `SimulateFailure(exception, count)` deterministically injects transient publish faults for retry testing.
+3. `TestEventHandler<TEvent>` captures invocation timestamps and supports `WithDelay`, `WithException`, and sync/async `WithCallback`.
+
+### Best Practices
+- Call `fakePublisher.Reset()` and `spyHandler.Reset()` between test cases when reusing fixtures, and inject `TimeProvider` for deterministic UUIDv7 timestamps.
+- Use `EventTestBuilder.For(payload)` to construct synthetic envelopes with explicit `CorrelationId`, `TenantId`, and `Version` in consumer handler tests.
+
+### Common Pitfalls
+- Calling `GetSingleEvent<TEvent>()` when zero or more than one event of `TEvent` was published, which throws `InvalidOperationException`.
+- Passing a non-positive `failureCount` to `SimulateFailure`, which throws `ArgumentOutOfRangeException`.
+
 ---
 
-## Recipe 10: Packaging Event Envelopes for Transactional Outbox Persistence
+## Recipe 10: Polymorphic Outbox Envelopes and W3C Trace Context Propagation
 
 ### Problem
-Atomically encapsulate domain events with distributed context (`CorrelationId`, `CausationId`, `TenantId`) into an immutable `EventEnvelope<T>` ready for transactional database persistence.
+Archetype III services persist heterogeneous domain/integration envelopes into a single transactional outbox table and require W3C `traceparent` / `tracestate` / `baggage` headers plus polymorphic `IEventEnvelope` deserialization without reflection.
 
 ### Solution
-Use `EventMetadataBuilder` and `EventEnvelope<T>` from `EricksonLopez.Events.Contracts` and `EricksonLopez.Events.Envelopes` to create standardized persistence DTOs.
+Combine `AddEventsTracePropagation()`, `EventsJsonSerializerOptionsExtensions.CreateDefaultOptions(registry)`, and `PolymorphicEventEnvelopeJsonConverter` inside a Native AOT `JsonSerializerContext`.
 
 ### Complete Code
 ```csharp
 using System;
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
+using EricksonLopez.Events.Attributes;
+using EricksonLopez.Events.Bus.Extensions;
 using EricksonLopez.Events.Contracts;
 using EricksonLopez.Events.Envelopes;
 using EricksonLopez.Events.Identifiers;
 using EricksonLopez.Events.Metadata;
+using EricksonLopez.Events.OpenTelemetry;
+using EricksonLopez.Events.Registry;
+using EricksonLopez.Events.Serialization.SystemTextJson;
+using EricksonLopez.Events.Serialization.SystemTextJson.Converters;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MyProject.Reliability;
 
-public sealed record OrderCompletedEvent(EventId Id, Guid OrderId, decimal Total) : IDomainEvent;
+[EventName("orders.completed")]
+[EventVersion(1)]
+[EventSource("orders-api")]
+public sealed record OrderCompletedEvent(
+    EventId Id,
+    Guid OrderId,
+    decimal Total,
+    DateTimeOffset OccurredAt) : IIntegrationEvent;
 
-public sealed class OrderService
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    Converters = [
+        typeof(EventIdJsonConverter),
+        typeof(EventTypeJsonConverter),
+        typeof(EventVersionJsonConverter),
+        typeof(CorrelationIdJsonConverter),
+        typeof(CausationIdJsonConverter),
+        typeof(TenantIdJsonConverter),
+        typeof(EventMetadataJsonConverter),
+        typeof(PolymorphicEventEnvelopeJsonConverter)
+    ])]
+[JsonSerializable(typeof(IEventEnvelope))]
+[JsonSerializable(typeof(EventMetadata))]
+[JsonSerializable(typeof(OrderCompletedEvent))]
+[JsonSerializable(typeof(EventEnvelope<OrderCompletedEvent>))]
+public sealed partial class OutboxJsonContext : JsonSerializerContext
 {
-    private readonly IEventPublisher _publisher;
+}
 
-    public OrderService(IEventPublisher publisher) => _publisher = publisher;
-
-    public async Task CompleteOrderAsync(Guid orderId, decimal total, string tenantId, CancellationToken ct)
+public static class OutboxRelayRecipe
+{
+    public static async Task<IEventEnvelope?> RoundtripWithTraceAsync(CancellationToken ct)
     {
-        var domainEvent = new OrderCompletedEvent(EventId.New(), orderId, total);
-
-        var metadata = new EventMetadataBuilder()
-            .WithCorrelationId(CorrelationId.New())
-            .WithTenantId(TenantId.From(tenantId))
-            .WithSource("https://api.orders.company.internal")
-            .WithHeader("X-Schema-Version", "1.0")
+        EventTypeRegistry registry = EventTypeRegistry.CreateBuilder()
+            .Register<OrderCompletedEvent>()
             .Build();
 
-        var envelope = EventEnvelope.Create(domainEvent, metadata);
+        var services = new ServiceCollection();
+        services.AddEventBus();
+        services.AddEventsTracePropagation();
 
-        // Publish in-process or store envelope in transactional outbox table
-        await _publisher.PublishAsync(envelope.Payload, ct);
+        using var activity = new Activity("Order.Complete")
+            .SetIdFormat(ActivityIdFormat.W3C)
+            .Start();
+
+        var evt = new OrderCompletedEvent(EventId.New(), Guid.CreateVersion7(), 199.99m, DateTimeOffset.UtcNow);
+        EventMetadata metadata = EventTraceContextPropagator.Inject(
+            EventMetadata.Create(correlationId: CorrelationId.New(), tenantId: TenantId.From("tenant-a")),
+            activity);
+
+        EventEnvelope<OrderCompletedEvent> envelope = EventEnvelope.Create(evt, metadata);
+
+        JsonSerializerOptions options = EventsJsonSerializerOptionsExtensions.CreateDefaultOptions(registry);
+        EventEnvelopeJsonConverterFactory.RegisterConverter<OrderCompletedEvent>();
+        var jsonContext = new OutboxJsonContext(options);
+
+        string json = JsonSerializer.Serialize<IEventEnvelope>(envelope, jsonContext.IEventEnvelope);
+        IEventEnvelope? restored = JsonSerializer.Deserialize(json, jsonContext.IEventEnvelope);
+
+        await Task.CompletedTask;
+        return restored;
     }
 }
 ```
 
----
+### Explanation
+1. `EventTraceContextPropagator.Inject` (or `TraceContextPropagationMiddleware` via `AddEventsTracePropagation()`) embeds W3C `traceparent`, `tracestate`, and `baggage` into `EventMetadata.CustomHeaders`.
+2. `PolymorphicEventEnvelopeJsonConverter` reads `"type"` and `"version"` from JSON, resolves the CLR type from `IEventTypeRegistry`, and delegates to the pre-registered AOT `EventEnvelopeJsonConverter<TEvent>`.
+3. Downstream outbox/inbox relays (`EricksonLopez.Outbox`, `EricksonLopez.Inbox`) extract the W3C context via `EventTraceContextPropagator.Extract` to link distributed spans across process boundaries.
 
-## Cross-Cutting Best Practices Summary
+### Best Practices
+- Always register every polymorphic event type in both `IEventTypeRegistry` and `[JsonSerializable(typeof(EventEnvelope<TEvent>))]` (plus `EventEnvelopeJsonConverterFactory.RegisterConverter<TEvent>()` or `EricksonLopez.Events.Generators`).
+- Use `EventBusDiagnostics.TagRedactor` to redact sensitive tenant or exception details before exporting telemetry spans.
 
-1. **Absolute Immutability**: Always define event contracts as `sealed record` or `readonly record struct`.
-2. **Native Guid v7**: Use `EventId.New()` to ensure temporal ordering and efficient database indexes.
-3. **Zero Reflection**: Use the AOT System.Text.Json converters and the Source Generator for native compilation without Trimming warnings.
-4. **Layer Separation**: Keep `IDomainEvent` in Domain, `IIntegrationEvent` in Application, and middlewares/converters in Infrastructure.
+### Common Pitfalls
+- Serializing `IEventEnvelope` with `OutboxJsonContext.Default.IEventEnvelope` without passing `EventsJsonSerializerOptionsExtensions.CreateDefaultOptions(registry)` when custom `IEventTypeRegistry` resolution is required.
+- Relying on in-memory `EventBus` alone for cross-service durability instead of persisting envelopes in `EricksonLopez.Outbox`.

@@ -1,11 +1,11 @@
-# Event Identity: Native Guid Version 7 (on .NET 9+)
+# Event Identity: Native Guid Version 7 (.NET 10 LTS)
 
-## 1. The Power of UUIDv7 in .NET 9+
+## 1. The Power of UUIDv7 in .NET 10
 
-`EricksonLopez.Events` uses `Guid.CreateVersion7()` as the default engine for `EventId` **on .NET 9 and later**. On .NET 8, `EventId.New()` falls back to `Guid.NewGuid()` (v4), which is random and not time-sortable.
+`EricksonLopez.Events` uses .NET 10 `Guid.CreateVersion7()` paired with a lock-free sub-millisecond sequence counter as the default engine for `EventId`.
 
 ### Why Guid Version 7?
-1. **Monotonic Time-Ordering:** Encodes a 48-bit millisecond Unix timestamp in the high-order bits, followed by 74 bits of cryptographically secure random entropy. *(Available on .NET 9+ only.)*
+1. **Monotonic Time-Ordering:** Encodes a 48-bit millisecond Unix timestamp in the high-order bits, a 12-bit monotonic sub-millisecond `rand_a` sequence counter, and 62 bits of cryptographically secure random entropy.
 2. **Database Performance:** Eliminates B-Tree index fragmentation and random page splits common with random UUIDv4.
 3. **Zero Allocation:** `EventId` is a 16-byte `readonly record struct` with no heap allocations.
 4. **Universal Interoperability:** Compatible with standard 128-bit UUID columns in PostgreSQL, SQL Server (`uniqueidentifier`), SQLite, MySQL, and binary/string storage in MongoDB and Redis.

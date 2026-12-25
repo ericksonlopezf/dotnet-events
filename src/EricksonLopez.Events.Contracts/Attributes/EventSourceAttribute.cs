@@ -10,15 +10,15 @@ namespace EricksonLopez.Events.Attributes;
 public sealed class EventSourceAttribute : Attribute
 {
     /// <summary>
-    /// Gets the originating source name or URI.
+    /// Gets the trimmed originating source name or URI.
     /// </summary>
     public string Source { get; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="EventSourceAttribute"/> class.
     /// </summary>
-    /// <param name="source">The originating source identifier.</param>
-    /// <exception cref="ArgumentException"><paramref name="source"/> is <see langword="null"/>, empty, or consists only of white-space characters</exception>
+    /// <param name="source">The originating source identifier. Leading and trailing white-space characters are trimmed.</param>
+    /// <exception cref="ArgumentException"><paramref name="source"/> is <see langword="null"/>, empty, or consists only of white-space characters.</exception>
     public EventSourceAttribute(string source)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);

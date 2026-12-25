@@ -89,7 +89,7 @@ public sealed class StaticRegistryResetConcurrencyTests : IDisposable
     /// Basic: Reset leaves the registry in the Empty state.
     /// </summary>
     [Fact]
-    public void Reset_LeavesRegistryInEmptyState()
+    public void Reset_AfterSetCurrent_LeavesRegistryInEmptyState()
     {
         StaticEventTypeRegistry.SetCurrent(EventTypeRegistry.Empty, allowOverride: true);
         StaticEventTypeRegistry.Reset();

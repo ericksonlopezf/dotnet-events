@@ -31,7 +31,7 @@ For rapid prototyping where the Source Generator is not referenced, the static d
 - Robust, reliable behavior across serverless (AWS Lambda, Azure Container Apps, Google Cloud Run) and microservices.
 
 ## Consequences
-- **Positive:** Pristine Native AOT support, zero trim warnings on primary path, lightning-fast execution.
+- **Positive:** Full Native AOT support, zero trim warnings on the primary path, and zero runtime reflection overhead.
 - **Negative:** Dynamic runtime discovery of unreferenced assemblies is not supported; events must be registered statically or generated at compile time.
 
 ## Rejected Alternatives

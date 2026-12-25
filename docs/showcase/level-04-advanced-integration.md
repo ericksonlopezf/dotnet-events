@@ -1,92 +1,30 @@
-# Level 04 — Advanced Integration: Microsoft DI & EventBus
+# Level 04 — Advanced Pipelines, Envelope Handlers & Roslyn Generators
 
-> **Showcase Level 4** | Reference: `ECommerce.App/Program.cs` (`RunLevel4AdvancedIntegrationAsync`)
+> **Showcase Level 04** | Source: [`samples/EricksonLopez.Events.Showcase/Levels/Level04_PipelinesAndGenerators.cs`](../../samples/EricksonLopez.Events.Showcase/Levels/Level04_PipelinesAndGenerators.cs)
 
 ---
 
 ## 1. Overview
 
-In Level 04, we integrate `EricksonLopez.Events` with `Microsoft.Extensions.DependencyInjection`. We demonstrate how `EventBus` orchestrates decoupled handler execution with automatic dependency resolution, lifecycle scoping, and typed envelope publishing.
+Exercises compile-time code emitted by `EricksonLopez.Events.Generators` (`GeneratedEventRegistry.CreateRegistry()` and `services.AddGeneratedEventHandlers()`), explicit `AddEnvelopeEventHandler<TEvent, THandler>()`, `EventPublisherExtensions.PublishAsync` (`EventEnvelope<T>` and `IEventEnvelope<T>` overloads), middleware pipelines, polymorphic base event handlers (`AuditBaseEvent`), and compile-time `ELE001`–`ELE007` validation.
 
----
-
-## 2. Configuring Dependency Injection
+## 2. Key Patterns
 
 ```csharp
-using Microsoft.Extensions.DependencyInjection;
-using EricksonLopez.Events.Bus.Configuration;
+using System.Threading;
 using EricksonLopez.Events.Bus.Extensions;
-using ECommerce.Application;
-using ECommerce.Domain;
+using EricksonLopez.Events.Contracts;
+using EricksonLopez.Events.Generated;
+using EricksonLopez.Events.Registry;
+using EricksonLopez.Events.Showcase.Support;
+using Microsoft.Extensions.DependencyInjection;
+
+IEventTypeRegistry generatedRegistry = GeneratedEventRegistry.CreateRegistry();
 
 var services = new ServiceCollection();
-
-// 1. Register the EventBus core engine
-services.AddEventBus(options =>
-{
-    options.ExecutionMode = EventExecutionMode.Sequential;
-    options.ErrorPolicy = ErrorHandlingPolicy.FailFast;
-    options.ThrowOnUnregisteredEvent = false;
-    options.MaxReentrancyDepth = 10;
-    options.ScopePolicy = HandlerScopePolicy.Auto;
-});
-
-// 2. Register typed event handlers
-services.AddEventHandler<OrderPlacedIntegrationEvent, SendOrderConfirmationEmailHandler>(ServiceLifetime.Transient);
-services.AddEventHandler<OrderPlacedIntegrationEvent, UpdateInventoryOnOrderPlacedHandler>(ServiceLifetime.Transient);
-
-// 3. Register envelope handlers for metadata-aware consumers
-services.AddEnvelopeEventHandler<OrderPlacedDomainEvent, SampleEnvelopeEventConsumer>(ServiceLifetime.Transient);
-
-// 4. Build service provider
-using var serviceProvider = services.BuildServiceProvider();
-```
-
----
-
-## 3. In-Process Dispatching via IEventBus
-
-```csharp
-using System;
-using System.Threading;
-using System.Threading.Tasks;
-using Microsoft.Extensions.DependencyInjection;
-using EricksonLopez.Events.Contracts;
-using EricksonLopez.Events.Envelopes;
-using EricksonLopez.Events.Identifiers;
-using EricksonLopez.Events.Metadata;
-using ECommerce.Application;
-
-using var scope = serviceProvider.CreateScope();
-var bus = scope.ServiceProvider.GetRequiredService<IEventBus>();
-
-var integrationEvent = new OrderPlacedIntegrationEvent(
-    EventId.New(),
-    Guid.NewGuid(),
-    Guid.NewGuid(),
-    249.99m,
-    "USD",
-    DateTimeOffset.UtcNow);
-
-// Direct event publish
-await bus.PublishAsync(integrationEvent, CancellationToken.None);
-```
-
----
-
-## 4. Publishing Event Envelopes with Context
-
-Using `EventPublisherExtensions.PublishAsync`, handlers can receive enriched metadata via ambient `EventContext`:
-
-```csharp
-var metadata = new EventMetadataBuilder()
-    .WithCorrelationId(CorrelationId.New())
-    .WithTenantId(TenantId.From("tenant-enterprise"))
-    .WithSource("order-service")
-    .Build();
-
-var envelope = EventEnvelope.Create(integrationEvent, metadata);
-
-// Publish envelope directly
-await bus.PublishAsync(envelope, CancellationToken.None);
+services.AddEventBus();
+services.AddGeneratedEventHandlers(ServiceLifetime.Scoped);
+services.AddEventMiddleware<LoggingEventMiddleware>(ServiceLifetime.Scoped);
+services.AddEventMiddleware<TimingEventMiddleware>(ServiceLifetime.Scoped);
+services.AddEventMiddleware<PayloadValidationMiddleware>(ServiceLifetime.Singleton);
 ```

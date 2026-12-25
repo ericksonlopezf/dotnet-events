@@ -1,12 +1,13 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
 using System.Collections.Generic;
-
-namespace EricksonLopez.Events.Bus.Diagnostics;
-
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Threading;
 using EricksonLopez.Events.Contracts;
+using EricksonLopez.Events.Metadata;
+
+namespace EricksonLopez.Events.Bus.Diagnostics;
 
 /// <summary>
 /// Provides OpenTelemetry ActivitySource and Metrics instruments for the EventBus.
@@ -46,21 +47,58 @@ public static class EventBusDiagnostics
         unit: "{handler}",
         description: "Number of individual event handlers executed");
 
-    /// <summary>
-    /// Gets or sets an optional tag redactor or sanitizer delegate for telemetry tags (e.g. tenant.id, correlation.id).
-    /// </summary>
-    public static Func<string, object?, object?>? TagRedactor { get; set; }
+    private static Func<string, object?, object?>? s_tagRedactor;
 
     /// <summary>
-    /// Starts an OpenTelemetry activity for event publication.
+    /// Gets or sets an optional thread-safe tag redactor or sanitizer delegate for telemetry tags
+    /// (including <c>tenant.id</c>, <c>correlation.id</c>, and <c>exception.message</c>).
+    /// </summary>
+    public static Func<string, object?, object?>? TagRedactor
+    {
+        get => Volatile.Read(ref s_tagRedactor);
+        set => Volatile.Write(ref s_tagRedactor, value);
+    }
+
+    /// <summary>
+    /// Starts an OpenTelemetry activity for event publication, linking or parenting to any W3C <c>traceparent</c>
+    /// carried in ambient <see cref="EventMetadata"/>.
     /// </summary>
     /// <typeparam name="TEvent">The type of the event being published.</typeparam>
     /// <param name="eventInstance">The event instance to trace.</param>
     /// <returns>An active <see cref="Activity"/> if listeners are configured; otherwise, <see langword="null"/>.</returns>
     public static Activity? StartPublishActivity<TEvent>(TEvent eventInstance) where TEvent : IEvent
     {
-        var activity = ActivitySource.StartActivity("EventBus.Publish", ActivityKind.Internal);
-        if (activity != null && activity.IsAllDataRequested)
+        if (!ActivitySource.HasListeners())
+        {
+            return null;
+        }
+
+        var ambientEnv = Context.EventContext.Current;
+        Activity? activity;
+        if (TryExtractRemoteContext(ambientEnv?.Metadata, out var remoteContext))
+        {
+            if (Activity.Current is null)
+            {
+                activity = ActivitySource.StartActivity("EventBus.Publish", ActivityKind.Internal, remoteContext);
+            }
+            else
+            {
+                var links = (Activity.Current.TraceId != remoteContext.TraceId || Activity.Current.SpanId != remoteContext.SpanId)
+                    ? new[] { new ActivityLink(remoteContext) }
+                    : null;
+                activity = ActivitySource.StartActivity(
+                    "EventBus.Publish",
+                    ActivityKind.Internal,
+                    Activity.Current.Context,
+                    links: links);
+            }
+        }
+        else
+        {
+            activity = ActivitySource.StartActivity("EventBus.Publish", ActivityKind.Internal);
+        }
+
+        if (activity is not null && activity.IsAllDataRequested)
         {
             SetTagSanitized(activity, "event.type", typeof(TEvent).FullName);
             SetTagSanitized(activity, "event.name", typeof(TEvent).Name);
@@ -69,29 +107,59 @@ public static class EventBusDiagnostics
                 SetTagSanitized(activity, "event.id", eventInstance.Id.ToString());
             }
 
-            if (Context.EventContext.Current is { } env)
+            if (ambientEnv is not null)
             {
-                if (!env.Metadata.TenantId.IsEmpty)
+                if (!ambientEnv.Metadata.TenantId.IsEmpty)
                 {
-                    SetTagSanitized(activity, "tenant.id", env.Metadata.TenantId.Value);
+                    SetTagSanitized(activity, "tenant.id", ambientEnv.Metadata.TenantId.Value);
                 }
-                if (!env.Metadata.CorrelationId.IsEmpty)
+                if (!ambientEnv.Metadata.CorrelationId.IsEmpty)
                 {
-                    SetTagSanitized(activity, "correlation.id", env.Metadata.CorrelationId.Value);
+                    SetTagSanitized(activity, "correlation.id", ambientEnv.Metadata.CorrelationId.Value);
                 }
-                if (!env.Metadata.CausationId.IsEmpty)
+                if (!ambientEnv.Metadata.CausationId.IsEmpty)
                 {
-                    SetTagSanitized(activity, "causation.id", env.Metadata.CausationId.Value);
+                    SetTagSanitized(activity, "causation.id", ambientEnv.Metadata.CausationId.Value);
                 }
             }
         }
+
         return activity;
+    }
+
+    internal static string? SanitizeTagString(string key, string? value)
+    {
+        var redactor = Volatile.Read(ref s_tagRedactor);
+        if (redactor is null)
+        {
+            return value;
+        }
+
+        return redactor(key, value)?.ToString();
+    }
+
+    internal static bool TryExtractRemoteContext(EventMetadata? metadata, out ActivityContext remoteContext)
+    {
+        if (metadata is not null &&
+            metadata.TryGetHeader("traceparent", out var traceParent) &&
+            !string.IsNullOrWhiteSpace(traceParent))
+        {
+            metadata.TryGetHeader("tracestate", out var traceState);
+            if (ActivityContext.TryParse(traceParent, traceState, isRemote: true, out remoteContext))
+            {
+                return true;
+            }
+        }
+
+        remoteContext = default;
+        return false;
     }
 
     private static void SetTagSanitized(Activity activity, string key, object? value)
     {
-        var sanitized = TagRedactor != null ? TagRedactor(key, value) : value;
-        if (sanitized != null)
+        var redactor = Volatile.Read(ref s_tagRedactor);
+        var sanitized = redactor is not null ? redactor(key, value) : value;
+        if (sanitized is not null)
         {
             activity.SetTag(key, sanitized);
         }
@@ -134,5 +202,3 @@ public static class EventBusDiagnostics
         }
     }
 }
-
-

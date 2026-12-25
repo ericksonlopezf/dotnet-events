@@ -25,10 +25,10 @@ Add the generator package to your project with `OutputItemType="Analyzer"` and `
 </ItemGroup>
 ```
 
-Or when consuming via NuGet:
+Or when consuming via NuGet (with Central Package Management):
 
 ```xml
-<PackageReference Include="EricksonLopez.Events.Generators" Version="2.0.0" PrivateAssets="all" />
+<PackageReference Include="EricksonLopez.Events.Generators" PrivateAssets="all" />
 ```
 
 ---

@@ -20,8 +20,10 @@ This document describes the support options, community communication channels, a
 
 Before filing an issue, please check our exhaustive documentation resources:
 
+- **[Official Library Landing](https://ericksonlopez.dev/libraries/events/)**: Overview, package catalog, dependency DAG, and verified metrics.
+- **[Conceptual Documentation Hub](https://ericksonlopez.dev/docs/events/)**: Curated guides and interactive API reference at [ericksonlopez.dev/api-reference/events/](https://ericksonlopez.dev/api-reference/events/).
 - **[Root README](README.md)**: Quickstart, installation, core types, and architecture overview.
-- **[Architecture Decision Records (ADRs)](docs/adr/)**: 31 formal ADRs detailing why decisions were made.
+- **[Architecture Decision Records (ADRs)](docs/adr/)**: 40 formal ADRs and 1 rejected proposal detailing why decisions were made.
 - **[Source Generator Guide](docs/guides/using-generator-for-aot.md)**: How to configure zero-reflection Native AOT registries.
 - **[Clean Architecture Integration](docs/guides/clean-architecture-integration.md)**: DDD and Clean Architecture layer boundaries.
 - **[Transactional Outbox Integration](docs/guides/integrating-outbox.md)**: How to bridge `EventEnvelope<T>` with outbox storage.

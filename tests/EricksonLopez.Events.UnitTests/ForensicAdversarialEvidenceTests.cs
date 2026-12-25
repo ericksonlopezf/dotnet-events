@@ -78,6 +78,7 @@ public sealed class ForensicAdversarialEvidenceTests
         var handlerRegistry = new HandlerRegistry();
 
         services.AddTransient<SimpleHandler<ForensicTestEvent>>(_ => new SimpleHandler<ForensicTestEvent>(_ => ValueTask.CompletedTask));
+        services.AddTransient<SimpleHandler2<ForensicTestEvent>>(_ => new SimpleHandler2<ForensicTestEvent>(_ => ValueTask.CompletedTask));
 
         var sp = services.BuildServiceProvider();
         var options = new EventBusOptions { ExecutionMode = EventExecutionMode.Sequential };
@@ -100,7 +101,7 @@ public sealed class ForensicAdversarialEvidenceTests
         // 2. Dynamically register Handler 2 at runtime
         var h2Invoked = false;
         handlerRegistry.Register(typeof(ForensicTestEvent), new HandlerDescriptor(
-            typeof(SimpleHandler<ForensicTestEvent>),
+            typeof(SimpleHandler2<ForensicTestEvent>),
             typeof(IEventHandler<ForensicTestEvent>),
             (inst, evt, ct) =>
             {
@@ -565,6 +566,13 @@ public sealed class ForensicAdversarialEvidenceTests
     {
         private readonly Func<T, ValueTask> _action;
         public SimpleHandler(Func<T, ValueTask> action) => _action = action;
+        public ValueTask HandleAsync(T eventInstance, CancellationToken cancellationToken = default) => _action(eventInstance);
+    }
+
+    private sealed class SimpleHandler2<T> : IEventHandler<T> where T : IEvent
+    {
+        private readonly Func<T, ValueTask> _action;
+        public SimpleHandler2(Func<T, ValueTask> action) => _action = action;
         public ValueTask HandleAsync(T eventInstance, CancellationToken cancellationToken = default) => _action(eventInstance);
     }
 }

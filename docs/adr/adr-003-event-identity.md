@@ -33,8 +33,8 @@ Adopt **Option 4**. `EventId` is implemented as a strongly typed `readonly recor
 - Implements `ISpanFormattable`, `IUtf8SpanFormattable`, and `IParsable<EventId>` for AOT-friendly zero-allocation parsing and stringification.
 
 ## Consequences
-- **Positive:** Natural chronological sortability (`IComparable<EventId>`), zero dependencies, zero heap pressure.
-- **Caveat:** `Guid.CreateVersion7()` requires .NET 9+. On .NET 8 (also a supported TFM), `EventId.New()` falls back to `Guid.NewGuid()` (RFC 4122 v4, random, non-time-sortable). Consumers targeting .NET 8 must be aware that `EventId` values will not be chronologically ordered.
+- **Positive:** Natural chronological sortability (`IComparable<EventId>`), zero dependencies, zero heap pressure, and deterministic sub-millisecond monotonicity via RFC 9562 Section 6.2 `rand_a` sequencing on top of .NET 10 `Guid.CreateVersion7`.
+- **Requirement:** Consuming projects target `.NET 10` (`net10.0`) per ADR-015.
 
 ## Rejected Alternatives
 - String-based IDs and 3rd party Ulid packages were rejected to avoid heap allocations and external dependency baggage.

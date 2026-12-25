@@ -82,7 +82,7 @@ public sealed class ConcurrencyAndScopeTests
     }
 
     [Fact]
-    public async Task ParallelExecutionStrategy_RespectsErrorPolicyFailFast()
+    public async Task ParallelExecutionStrategy_ErrorPolicyFailFast_ThrowsOriginalException()
     {
         // Validates EVT-REL-001 Remediation:
         // ParallelExecutionStrategy honors ErrorHandlingPolicy.FailFast and rethrows the original exception directly.

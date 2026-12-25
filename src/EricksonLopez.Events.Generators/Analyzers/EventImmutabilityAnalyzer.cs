@@ -1,5 +1,5 @@
 // Copyright © Erickson Lopez. MIT License.
-using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -10,11 +10,16 @@ namespace EricksonLopez.Events.Generators.Analyzers;
 /// <summary>
 /// Provides diagnostic analysis enforcing immutability on types implementing event contracts.
 /// </summary>
+/// <remarks>
+/// Inspects concrete types implementing <c>IEvent</c> and reports <see cref="DiagnosticId"/> (<c>ELE001</c>) for
+/// externally accessible non-init property setters or mutable fields, and <see cref="MutableCollectionDiagnosticId"/>
+/// (<c>ELE006</c>) for properties typed as mutable collection types.
+/// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class EventImmutabilityAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>
-    /// Gets the diagnostic identifier for mutable event properties.
+    /// Gets the diagnostic identifier for mutable event properties and fields.
     /// </summary>
     public const string DiagnosticId = "ELE001";
 
@@ -24,7 +29,6 @@ public sealed class EventImmutabilityAnalyzer : DiagnosticAnalyzer
     public const string MutableCollectionDiagnosticId = "ELE006";
 
     private const string Category = "DDD.Design";
-    private const string IEventFqn = "EricksonLopez.Events.Contracts.IEvent";
 
     private static readonly LocalizableString Title = "Event types must be immutable";
     private static readonly LocalizableString MessageFormat = "Type '{0}' implements '{1}' but has mutable member '{2}'. Events must be immutable records or have get/init-only properties and readonly fields.";
@@ -41,7 +45,8 @@ public sealed class EventImmutabilityAnalyzer : DiagnosticAnalyzer
         Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: Description);
+        description: Description,
+        helpLinkUri: "https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/analyzers.md#ele001");
 
     private static readonly DiagnosticDescriptor MutableCollectionRule = new(
         MutableCollectionDiagnosticId,
@@ -50,10 +55,12 @@ public sealed class EventImmutabilityAnalyzer : DiagnosticAnalyzer
         Category,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: MutableCollectionDescription);
+        description: MutableCollectionDescription,
+        helpLinkUri: "https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/analyzers.md#ele006");
 
     /// <inheritdoc />
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule, MutableCollectionRule);
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
+        ImmutableArray.Create(Rule, MutableCollectionRule);
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -77,62 +84,90 @@ public sealed class EventImmutabilityAnalyzer : DiagnosticAnalyzer
             i.Name == "IEvent" &&
             i.ContainingNamespace.ToDisplayString() == "EricksonLopez.Events.Contracts");
 
-        if (eventInterface == null)
+        if (eventInterface is null)
         {
             return;
         }
 
-        foreach (var member in namedType.GetMembers())
+        var reportedMembers = new HashSet<string>();
+
+        for (INamedTypeSymbol? current = namedType;
+             current is not null && current.SpecialType != SpecialType.System_Object;
+             current = current.BaseType)
         {
-            if (member is IPropertySymbol property)
+            foreach (var member in current.GetMembers())
             {
-                if (property.DeclaredAccessibility == Accessibility.Public)
+                if (member.IsImplicitlyDeclared)
                 {
-                    if (property.SetMethod != null && !property.SetMethod.IsInitOnly)
+                    continue;
+                }
+
+                if (member is IPropertySymbol property)
+                {
+                    if (!IsExternallyAccessible(property.DeclaredAccessibility))
                     {
-                        var location = property.Locations[0];
-                        var diagnostic = Diagnostic.Create(
+                        continue;
+                    }
+
+                    if (property.SetMethod is not null &&
+                        !property.SetMethod.IsInitOnly &&
+                        IsExternallyAccessible(property.SetMethod.DeclaredAccessibility) &&
+                        reportedMembers.Add($"ELE001:{property.Name}"))
+                    {
+                        var location = GetSourceLocation(property, namedType);
+                        context.ReportDiagnostic(Diagnostic.Create(
                             Rule,
                             location,
                             namedType.Name,
                             eventInterface.Name,
-                            property.Name);
-
-                        context.ReportDiagnostic(diagnostic);
+                            property.Name));
                     }
 
-                    if (IsMutableCollection(property.Type))
+                    if (IsMutableCollection(property.Type) &&
+                        reportedMembers.Add($"ELE006:{property.Name}"))
                     {
-                        var location = property.Locations[0];
-                        var diagnostic = Diagnostic.Create(
+                        var location = GetSourceLocation(property, namedType);
+                        context.ReportDiagnostic(Diagnostic.Create(
                             MutableCollectionRule,
                             location,
                             property.Name,
                             namedType.Name,
-                            property.Type.ToDisplayString());
-
-                        context.ReportDiagnostic(diagnostic);
+                            property.Type.ToDisplayString()));
                     }
                 }
-            }
-            else if (member is IFieldSymbol
-                     {
-                         DeclaredAccessibility: Accessibility.Public,
-                         IsReadOnly: false,
-                         IsConst: false
-                     } field)
-            {
-                var location = field.Locations[0];
-                var diagnostic = Diagnostic.Create(
-                    Rule,
-                    location,
-                    namedType.Name,
-                    eventInterface.Name,
-                    field.Name);
-
-                context.ReportDiagnostic(diagnostic);
+                else if (member is IFieldSymbol { IsReadOnly: false, IsConst: false } field &&
+                         IsExternallyAccessible(field.DeclaredAccessibility) &&
+                         reportedMembers.Add($"ELE001:{field.Name}"))
+                {
+                    var location = GetSourceLocation(field, namedType);
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        Rule,
+                        location,
+                        namedType.Name,
+                        eventInterface.Name,
+                        field.Name));
+                }
             }
         }
+    }
+
+    private static bool IsExternallyAccessible(Accessibility accessibility) =>
+        accessibility is Accessibility.Public
+            or Accessibility.Internal
+            or Accessibility.Protected
+            or Accessibility.ProtectedOrInternal;
+
+    private static Location GetSourceLocation(ISymbol member, INamedTypeSymbol fallbackType)
+    {
+        foreach (var loc in member.Locations)
+        {
+            if (loc.IsInSource)
+            {
+                return loc;
+            }
+        }
+
+        return fallbackType.Locations.FirstOrDefault() ?? Location.None;
     }
 
     private static bool IsMutableCollection(ITypeSymbol type)
@@ -151,7 +186,19 @@ public sealed class EventImmutabilityAnalyzer : DiagnosticAnalyzer
         if (ns is "System.Collections.Generic" or "System.Collections.ObjectModel")
         {
             return namedType.Name is "List" or "Dictionary" or "HashSet" or "Collection"
-                or "Queue" or "Stack" or "SortedSet" or "SortedDictionary" or "LinkedList";
+                or "Queue" or "Stack" or "SortedSet" or "SortedDictionary" or "SortedList" or "LinkedList"
+                or "IList" or "IDictionary" or "ICollection" or "ISet" or "ObservableCollection";
+        }
+
+        if (ns == "System.Collections.Concurrent")
+        {
+            return namedType.Name is "ConcurrentDictionary" or "ConcurrentQueue"
+                or "ConcurrentStack" or "ConcurrentBag";
+        }
+
+        if (ns == "System.Collections")
+        {
+            return namedType.Name is "ArrayList" or "Hashtable" or "IList" or "IDictionary";
         }
 
         return false;

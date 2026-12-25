@@ -35,9 +35,9 @@ public sealed class CloudEventNonGuidIdDropTests
 
         // ASSERT:
         // Envelope Id falls back to data.Id (since EventId requires UUID structure),
-        // and the original non-GUID string ID is preserved in custom headers:
+        // and the original non-GUID string ID is preserved in CNCF-compliant custom header 'originalceid':
         envelope.Id.Should().Be(originalEventId);
-        envelope.Metadata.CustomHeaders.Should().ContainKey("cloudevents.id")
+        envelope.Metadata.CustomHeaders.Should().ContainKey(CloudEventExtensions.OriginalCloudEventIdHeader)
             .WhoseValue.Should().Be(nonGuidCloudEventId);
     }
 }

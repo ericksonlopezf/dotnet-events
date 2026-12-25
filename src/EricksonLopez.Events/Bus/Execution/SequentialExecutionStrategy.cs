@@ -1,12 +1,8 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
-
-namespace EricksonLopez.Events.Bus.Execution;
-
 using EricksonLopez.Events.Bus.Configuration;
 using EricksonLopez.Events.Bus.Exceptions;
 using EricksonLopez.Events.Bus.Registry;
@@ -14,14 +10,28 @@ using EricksonLopez.Events.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+namespace EricksonLopez.Events.Bus.Execution;
+
 /// <summary>
 /// Executes registered handlers for an event one at a time in registration order,
 /// applying the configured <see cref="ErrorHandlingPolicy"/> upon handler failures.
 /// </summary>
 public sealed class SequentialExecutionStrategy : IExecutionStrategy
 {
+    internal static readonly SequentialExecutionStrategy Instance = new();
+    private static readonly Action<ILogger, string?, string?, Exception?> s_logUnresolvedHandler =
+        LoggerMessage.Define<string?, string?>(
+            LogLevel.Warning,
+            new Microsoft.Extensions.Logging.EventId(2, "UnresolvedEventHandler"),
+            "Handler '{HandlerType}' registered for event '{EventType}' could not be resolved from service provider (GetService returned null). Skipping handler.");
+
     /// <inheritdoc />
-    [SuppressMessage("Usage", "CA1848:Use the LoggerMessage delegates", Justification = "Fallback warning logging for unresolved handlers")]
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="handlers"/>, <paramref name="eventInstance"/>, <paramref name="serviceProvider"/>, or <paramref name="options"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="EventDispatchException">
+    /// One or more handlers failed and <see cref="EventBusOptions.ErrorPolicy"/> is <see cref="ErrorHandlingPolicy.AggregateAndContinue"/>.
+    /// </exception>
     public async ValueTask ExecuteAsync<TEvent>(
         IReadOnlyList<HandlerDescriptor> handlers,
         TEvent eventInstance,
@@ -34,6 +44,7 @@ public sealed class SequentialExecutionStrategy : IExecutionStrategy
         ArgumentNullException.ThrowIfNull(eventInstance);
         ArgumentNullException.ThrowIfNull(serviceProvider);
         ArgumentNullException.ThrowIfNull(options);
+        cancellationToken.ThrowIfCancellationRequested();
 
         List<Exception>? exceptions = null;
         ILogger? logger = null;
@@ -43,7 +54,7 @@ public sealed class SequentialExecutionStrategy : IExecutionStrategy
             ? serviceProvider.GetService(typeof(IServiceScopeFactory)) as IServiceScopeFactory
             : null;
 
-        var fallbackCache = scopeFactory == null && handlers.Count > 1
+        var fallbackCache = scopeFactory is null && handlers.Count > 1
             ? new Dictionary<Type, object?>(handlers.Count)
             : null;
 
@@ -58,13 +69,20 @@ public sealed class SequentialExecutionStrategy : IExecutionStrategy
             }
 
             IServiceScope? scope = scopeFactory?.CreateScope();
+            object? handlerInstance = null;
+            bool ownsCreatedInstance = false;
 
             try
             {
                 var currentProvider = scope?.ServiceProvider ?? serviceProvider;
-                var handlerInstance = HandlerResolutionHelper.ResolveHandler<TEvent>(currentProvider, descriptor, fallbackCache);
+                handlerInstance = HandlerResolutionHelper.ResolveHandler<TEvent>(
+                    currentProvider,
+                    descriptor,
+                    out ownsCreatedInstance,
+                    fallbackCache,
+                    isIsolatedScope: scope is not null);
 
-                if (handlerInstance == null)
+                if (handlerInstance is null)
                 {
                     if (!loggerResolved)
                     {
@@ -72,10 +90,10 @@ public sealed class SequentialExecutionStrategy : IExecutionStrategy
                         loggerResolved = true;
                     }
 
-                    logger?.LogWarning(
-                        "Handler '{HandlerType}' registered for event '{EventType}' could not be resolved from service provider (GetService returned null). Skipping handler.",
-                        descriptor.HandlerType.FullName,
-                        typeof(TEvent).FullName);
+                    if (logger is not null)
+                    {
+                        s_logUnresolvedHandler(logger, descriptor.HandlerType.FullName, typeof(TEvent).FullName, null);
+                    }
 
                     continue;
                 }
@@ -110,11 +128,30 @@ public sealed class SequentialExecutionStrategy : IExecutionStrategy
             }
             finally
             {
-                scope?.Dispose();
+                if (ownsCreatedInstance)
+                {
+                    if (handlerInstance is IAsyncDisposable asyncHandler)
+                    {
+                        await asyncHandler.DisposeAsync().ConfigureAwait(false);
+                    }
+                    else if (handlerInstance is IDisposable syncHandler)
+                    {
+                        syncHandler.Dispose();
+                    }
+                }
+
+                if (scope is IAsyncDisposable asyncScope)
+                {
+                    await asyncScope.DisposeAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    scope?.Dispose();
+                }
             }
         }
 
-        if (exceptions != null)
+        if (exceptions is not null)
         {
             throw new EventDispatchException(typeof(TEvent), exceptions);
         }

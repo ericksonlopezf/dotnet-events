@@ -1,14 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework></TargetFramework>
-    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
+    <TargetFramework>net10.0</TargetFramework>
     <Description>CloudEvents 1.0 adapter and bidirectional mapping extensions for EricksonLopez.Events, supporting CNCF standard event gateways and Native AOT.</Description>
     <PackageTags>$(CommonPackageTags);cloudevents;cncf;cloud-native;specification;interoperability;json</PackageTags>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\EricksonLopez.Events\EricksonLopez.Events.csproj" />
+    <ProjectReference Include="..\EricksonLopez.Events.Contracts\EricksonLopez.Events.Contracts.csproj" />
+    <ProjectReference Include="..\EricksonLopez.Events.Serialization.SystemTextJson\EricksonLopez.Events.Serialization.SystemTextJson.csproj" />
   </ItemGroup>
 
   <ItemGroup>

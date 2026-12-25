@@ -1,39 +1,44 @@
 # Diagnostics and Troubleshooting Guide — EricksonLopez.Events
 
-Guide to identify and resolve common errors when working with **EricksonLopez.Events**.
+Guide to identify and resolve compile-time analyzer diagnostics and runtime exceptions when working with **EricksonLopez.Events**.
 
 ---
 
 ## 1. Roslyn Analyzer Diagnostic Codes
 
-| Code | Error Message | Cause | Resolution |
-|---|---|---|---|
-| **ELE001** | `Event types must be immutable.` | A property of an `IEvent` type has a mutable public setter (`set;`) or the type is not a `readonly record struct` or `sealed record`. | Change the property to `{ get; init; }` or convert the type to a `readonly record struct` or `sealed record`. |
-| **ELE002** | `[EventVersion] must be greater than or equal to 1.` | A non-positive version ($< 1$) was specified in `[EventVersion]`. | Event versions must be positive integers greater than or equal to 1. |
-| **ELE003** | `[EventName] attribute argument cannot be null or whitespace.` | An empty, null, or whitespace-only string was passed to `[EventName("")]`. | Specify a valid semantic name (e.g. `"orders.order-placed"`). |
-| **ELE004** | `[EventSource] attribute argument cannot be null or whitespace.` | An empty or null string was passed to `[EventSource("")]`. | Specify a valid source identifier or URI. |
-| **ELE005** | `Integration event cannot leak domain event.` | An `IIntegrationEvent` has a property of type `IDomainEvent`. | Map the data to primitive types or DTOs instead of nesting domain events. |
-
+| Code | Severity | Message Summary | Cause | Resolution |
+|---|---|---|---|---|
+| **ELE001** | Error | Event types must be immutable | An `IEvent` type declares a non-`init` setter or a public/internal/protected non-`readonly` field. | Use `sealed record` / `readonly record struct` or `{ get; init; }` properties and `readonly` fields. |
+| **ELE002** | Error | Invalid event version in `[EventVersion]` | `[EventVersion(0)]` was specified. | Specify a positive 1-based integer (`>= 1`). |
+| **ELE003** | Warning | Empty event name in `[EventName]` | `[EventName]` argument is null, empty, or whitespace. | Provide a non-empty semantic event type name (e.g., `"orders.order-placed"`). |
+| **ELE004** | Warning | Empty event source in `[EventSource]` | `[EventSource]` argument on a type or assembly is null, empty, or whitespace. | Provide a valid producer identifier or URI. |
+| **ELE005** | Warning | Domain event leaked in integration event | An `IIntegrationEvent` exposes a property or field referencing an `IDomainEvent` directly or via arrays/generics. | Map domain data to flat integration DTO fields. |
+| **ELE006** | Warning | Event properties should use immutable collections | An `IEvent` property exposes a mutable collection (`List<T>`, `Dictionary<,>`, `T[]`, `ConcurrentDictionary<,>`). | Replace with `ImmutableArray<T>`, `IReadOnlyList<T>`, or `IReadOnlyDictionary<,>`. |
+| **ELE007** | Error | Event handlers must be reference types | A `struct` or `record struct` implements `IEventHandler<T>` or `IEnvelopeEventHandler<T>`. | Change the handler type to `sealed class` or `sealed record`. |
 
 ---
 
 ## 2. Common Runtime Exceptions
 
 ### `EventDispatchException`
-- **Cause**: Occurs when one or more handlers throw an exception during dispatch with the `ErrorHandlingPolicy.AggregateAndContinue` policy.
-- **Diagnosis**: Inspect the `.InnerExceptions` property to get the full list of failures that occurred in each handler.
+- **Cause**: One or more handlers threw an exception during dispatch under `ErrorHandlingPolicy.AggregateAndContinue`.
+- **Diagnosis**: Inspect `ex.EventType` and iterate `ex.InnerExceptions` to diagnose every failed handler.
 
-### `InvalidOperationException: Maximum reentrancy depth exceeded (10)`
-- **Cause**: A handler publishes an event that directly or indirectly re-fires the same handler in an infinite call cycle.
-- **Diagnosis**: Verify that publishing flows do not create circular calls, or adjust `options.MaxReentrancyDepth` in `AddEventBus(...)`.
+### `EventTypeNotFoundException`
+- **Cause**: `EventBusOptions.ThrowOnUnregisteredEvent` is `true` and no handlers are registered for the published event type.
+- **Diagnosis**: Register handlers via `services.AddEventHandler<TEvent, THandler>()` or `services.AddGeneratedEventHandlers()`, or set `ThrowOnUnregisteredEvent = false`.
 
-### `NotSupportedException: Event type ... is not registered in AOT serializer context`
-- **Cause**: When serializing in Native AOT, the event type or its generic envelope `EventEnvelope<T>` was not decorated with `[JsonSerializable]` in the `JsonSerializerContext`.
-- **Diagnosis**: Add `[JsonSerializable(typeof(EventEnvelope<MyEvent>))]` to your class derived from `JsonSerializerContext`.
+### `InvalidOperationException: Maximum reentrancy depth exceeded`
+- **Cause**: Nested cascading publications exceeded `EventBusOptions.MaxReentrancyDepth` (default `10`), `MaxTotalCascadeDispatches` (default `1024`), or `CausationDepthLimitMiddleware.MaxDepth` (default `16`).
+- **Diagnosis**: Break cyclic event loops between handlers or adjust depth limits deliberately.
+
+### `NotSupportedException` during Native AOT JSON Serialization
+- **Cause**: The event payload or `EventEnvelope<TEvent>` was not registered in a compile-time `JsonSerializerContext`, or a `readonly record struct` event envelope converter was not registered.
+- **Diagnosis**: Add `[JsonSerializable(typeof(EventEnvelope<MyEvent>))]` to your `JsonSerializerContext` and reference `EricksonLopez.Events.Generators` (or call `options.AddEventEnvelopeConverter<MyEvent>()`).
 
 ---
 
-## 3. .NET Code Analysis Warnings (CA1305)
+## 3. .NET Code Analysis Warnings (`CA1305`)
 
-- **Cause**: Invocation of `TryFormat` or `ToString()` without specifying an `IFormatProvider`.
-- **Resolution**: Explicitly pass `System.Globalization.CultureInfo.InvariantCulture` as the format argument.
+- **Cause**: Calling `TryFormat` or `ToString()` without an explicit `IFormatProvider`.
+- **Resolution**: Pass `System.Globalization.CultureInfo.InvariantCulture`.

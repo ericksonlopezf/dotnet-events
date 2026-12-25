@@ -2,7 +2,7 @@
 namespace EricksonLopez.Events.Contracts;
 
 /// <summary>
-/// Represents an integration event published across bounded context or network boundaries.
+/// Defines an integration event published across bounded context or network boundaries.
 /// Integration events are versioned, public contracts decoupled from internal domain entities.
 /// </summary>
 /// <remarks>

@@ -1,78 +1,33 @@
-# Level 03 — Real Use Cases: In-Memory Event Publisher & Subscribers
+# Level 03 — Real-World Domain Scenarios (DDD & In-Memory Pub/Sub)
 
-> **Showcase Level 3** | Reference: `ECommerce.App/Program.cs` (`RunLevel3InMemoryPublisherAsync`)
+> **Showcase Level 03** | Source: [`samples/EricksonLopez.Events.Showcase/Levels/Level03_RealWorldDomainScenarios.cs`](../../samples/EricksonLopez.Events.Showcase/Levels/Level03_RealWorldDomainScenarios.cs)
 
 ---
 
 ## 1. Overview
 
-In Level 03, we demonstrate lightweight, in-process event publishing using `InMemoryEventPublisher`. This implementation satisfies both `IEventBus` (publishing) and `IEventSubscriber` (runtime subscriptions), making it ideal for unit tests, console tools, and modular systems that operate without a dependency injection container.
+Demonstrates Clean Architecture aggregate roots (`OrderAggregate`) emitting `IDomainEvent` facts, DI-free `InMemoryEventPublisher` subscribing/unsubscribing both `IEventHandler<T>` and `IEnvelopeEventHandler<T>`, and staging serialized `IEventEnvelope` messages into a local `InMemoryOutboxStore`.
 
----
-
-## 2. Implementing Handlers
-
-Handlers implement `IEventHandler<TEvent>`, returning `ValueTask` for zero-allocation asynchronous execution:
+## 2. Key Patterns
 
 ```csharp
-using System;
 using System.Threading;
-using System.Threading.Tasks;
 using EricksonLopez.Events.Contracts;
-using ECommerce.Domain;
-
-public sealed class InventoryStockAllocationHandler : IEventHandler<OrderPlacedDomainEvent>
-{
-    public ValueTask HandleAsync(OrderPlacedDomainEvent eventInstance, CancellationToken cancellationToken = default)
-    {
-        Console.WriteLine($"[Inventory] Allocating stock for Order {eventInstance.OrderId.Value} ({eventInstance.TotalAmount.Amount} {eventInstance.TotalAmount.Currency})");
-        return ValueTask.CompletedTask;
-    }
-}
-
-public sealed class CustomerNotificationHandler : IEventHandler<OrderPlacedDomainEvent>
-{
-    public ValueTask HandleAsync(OrderPlacedDomainEvent eventInstance, CancellationToken cancellationToken = default)
-    {
-        Console.WriteLine($"[Notification] Sending confirmation to Customer {eventInstance.CustomerId.Value}");
-        return ValueTask.CompletedTask;
-    }
-}
-```
-
----
-
-## 3. Subscribing, Publishing, and Unsubscribing
-
-```csharp
-using System;
-using System.Threading;
-using System.Threading.Tasks;
 using EricksonLopez.Events.Dispatch;
-using ECommerce.Domain;
+using EricksonLopez.Events.Showcase.Support;
 
-var publisher = new InMemoryEventPublisher();
+var order = new OrderAggregate(OrderId.New(), CustomerId.New(), Money.Usd(599.00m));
+order.Cancel("Customer requested modification");
 
-var inventoryHandler = new InventoryStockAllocationHandler();
-var notificationHandler = new CustomerNotificationHandler();
+var publisher = new InMemoryEventPublisher { MaxReentrancyDepth = 8 };
+var placedHandler = new OrderPlacedDomainHandler();
+var shippedEnvelopeHandler = new OrderShippedEnvelopeAuditHandler();
 
-// 1. Subscribe handlers dynamically
-publisher.Subscribe(inventoryHandler);
-publisher.Subscribe(notificationHandler);
+publisher.Subscribe<OrderPlacedDomainEvent>(placedHandler);
+publisher.Subscribe<OrderShippedIntegrationEvent>(shippedEnvelopeHandler);
 
-// 2. Publish event to all subscribers
-var orderPlaced = new OrderPlacedDomainEvent(
-    EventId.New(),
-    OrderId.New(),
-    CustomerId.New(),
-    Money.USD(199.95m),
-    DateTimeOffset.UtcNow);
+await ((IEventPublisher)publisher).PublishEnvelopeAsync(envelope, CancellationToken.None);
 
-await publisher.PublishAsync(orderPlaced, CancellationToken.None);
-
-// 3. Unsubscribe a handler dynamically
-publisher.Unsubscribe(inventoryHandler);
-
-// 4. Publish again — only notificationHandler receives this event
-await publisher.PublishAsync(orderPlaced, CancellationToken.None);
+publisher.Unsubscribe<OrderPlacedDomainEvent>(placedHandler);
+publisher.Unsubscribe<OrderShippedIntegrationEvent>(shippedEnvelopeHandler);
 ```

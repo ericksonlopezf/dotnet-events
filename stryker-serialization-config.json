@@ -2,7 +2,7 @@
   "stryker-config": {
     "project": "EricksonLopez.Events.Serialization.SystemTextJson.csproj",
     "test-projects": [
-      "EricksonLopez.Events.Serialization.Tests.csproj"
+      "EricksonLopez.Events.Serialization.Tests/EricksonLopez.Events.Serialization.Tests.csproj"
     ],
     "mutate": [
       "**/*.cs",

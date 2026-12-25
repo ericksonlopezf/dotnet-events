@@ -32,7 +32,7 @@ All pipeline behaviors, middleware chains, logging decorators, and mediator disp
 
 ## Rationale
 - Allows consumers who do not use a Mediator library to write standard event consumers with a universal contract.
-- Allows `EricksonLopez.Mediator` to implement or adapt `IEventHandler<TEvent>` seamlessly.
+- Allows `EricksonLopez.Mediator` to implement or adapt `IEventHandler<TEvent>` directly.
 - Returns `ValueTask` to minimize task allocations for synchronous or completed handlers.
 
 ## Consequences

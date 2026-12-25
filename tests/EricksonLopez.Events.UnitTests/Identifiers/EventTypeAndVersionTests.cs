@@ -7,6 +7,7 @@ using System.Globalization;
 using AwesomeAssertions;
 using EricksonLopez.Events.Identifiers;
 using FsCheck;
+using FsCheck.Fluent;
 using FsCheck.Xunit;
 using Xunit;
 
@@ -40,7 +41,7 @@ public sealed class EventTypeAndVersionTests
     [InlineData("   ")]
     public void EventType_InvalidString_ShouldThrowArgumentException(string? invalid)
     {
-        Action act = () => new EventType(invalid!);
+        Action act = () => _ = new EventType(invalid!);
         act.Should().Throw<ArgumentException>().WithParameterName("value");
 
         Action actParse = () => EventType.Parse(invalid!);
@@ -119,7 +120,7 @@ public sealed class EventTypeAndVersionTests
     [InlineData(0u)]
     public void EventVersion_Zero_ShouldThrowArgumentOutOfRangeException(uint zero)
     {
-        Action act = () => new EventVersion(zero);
+        Action act = () => _ = new EventVersion(zero);
         act.Should().Throw<ArgumentOutOfRangeException>()
             .WithMessage("*Event version must be greater than or equal to 1.*");
 
@@ -199,9 +200,9 @@ public sealed class EventTypeAndVersionTests
     }
 
     [Property]
-    public Property EventVersion_RoundtripsAnyPositiveUInt()
+    public Property EventVersion_ArbitraryPositiveUInt_RoundtripsCleanly()
     {
-        return Prop.ForAll(Arb.Default.PositiveInt(), posInt =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<PositiveInt>(), posInt =>
         {
             var uintVal = (uint)posInt.Get;
             var ver = EventVersion.From(uintVal);

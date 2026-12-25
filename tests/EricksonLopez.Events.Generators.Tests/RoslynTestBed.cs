@@ -29,6 +29,7 @@ public static class RoslynTestBed
             typeof(IEvent).Assembly,
             typeof(EventId).Assembly,
             typeof(EventTypeRegistry).Assembly,
+            typeof(EricksonLopez.Events.Bus.EventBus).Assembly,
             typeof(Microsoft.Extensions.DependencyInjection.IServiceCollection).Assembly,
             typeof(Microsoft.Extensions.DependencyInjection.ServiceCollection).Assembly,
             typeof(IServiceProvider).Assembly,

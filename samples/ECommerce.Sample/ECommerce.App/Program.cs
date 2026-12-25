@@ -74,7 +74,6 @@ public static class Program
             await RunLevel8CustomizationAndMiddlewaresAsync();
             await RunLevel9EcosystemExtensionsAsync();
             await RunLevel10EnterpriseAotAsync();
-            await Level11_ComprehensiveCoverage.RunAsync();
 
             PrintCompletionSummary();
             return 0;
@@ -98,9 +97,7 @@ public static class Program
         Console.WriteLine(" Pure Event Contracts | Monotonic GUIDv7 Identity | AOT-First Dispatch | Full API\n");
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // LEVEL 0: Conceptual Architecture
-    // ─────────────────────────────────────────────────────────────────────────
     private static Task RunLevel0ConceptualAsync()
     {
         PrintLevelHeader(0, "Conceptual Architecture & Core Boundaries");
@@ -134,9 +131,7 @@ public static class Program
         return Task.CompletedTask;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // LEVEL 1: Quick Start — Identifiers, IEvent, IDomainEvent
-    // ─────────────────────────────────────────────────────────────────────────
     private static Task RunLevel1QuickStartAsync()
     {
         PrintLevelHeader(1, "Quick Start — Pure Domain Events, GUIDv7 Identifiers & Empty values");
@@ -217,9 +212,7 @@ public static class Program
         return Task.CompletedTask;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // LEVEL 2: Full Configuration — EventMetadata & EventEnvelope
-    // ─────────────────────────────────────────────────────────────────────────
     private static Task RunLevel2FullConfigurationAsync()
     {
         PrintLevelHeader(2, "Full Configuration — Immutable Metadata, EventEnvelope<T> & Factory Overloads");
@@ -350,9 +343,7 @@ public static class Program
         return Task.CompletedTask;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // LEVEL 3: InMemoryEventPublisher — Subscribe/Unsubscribe (IEventSubscriber)
-    // ─────────────────────────────────────────────────────────────────────────
     private static async Task RunLevel3InMemoryPublisherAsync()
     {
         PrintLevelHeader(3, "InMemoryEventPublisher — IEventSubscriber: Subscribe<T> & Unsubscribe<T>");
@@ -410,9 +401,7 @@ public static class Program
         Console.WriteLine();
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // LEVEL 4: Microsoft DI & EventBus — Full DI Integration
-    // ─────────────────────────────────────────────────────────────────────────
     private static async Task RunLevel4AdvancedIntegrationAsync()
     {
         PrintLevelHeader(4, "Microsoft DI & EventBus — AddEventBus, AddEventHandler, EventPublisherExtensions");
@@ -479,9 +468,7 @@ public static class Program
         Console.WriteLine();
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // LEVEL 5: EventTypeRegistry — Static & Builder, Reentrancy, Cancellation
-    // ─────────────────────────────────────────────────────────────────────────
     private static Task RunLevel5RegistryAndBehaviorAsync()
     {
         PrintLevelHeader(5, "EventTypeRegistry — StaticEventTypeRegistry, Builder, Reentrancy & Cancellation");
@@ -588,9 +575,7 @@ public static class Program
         return Task.CompletedTask;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // LEVEL 6: Error Handling — AggregateAndContinue, Exceptions
-    // ─────────────────────────────────────────────────────────────────────────
     private static async Task RunLevel6ErrorHandlingAsync()
     {
         PrintLevelHeader(6, "Error Handling — FailFast, AggregateAndContinue, Exception Types");
@@ -697,9 +682,7 @@ public static class Program
         Console.WriteLine();
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // LEVEL 7: Performance — Span<T>, stackalloc, GUIDv7 ordering
-    // ─────────────────────────────────────────────────────────────────────────
     private static Task RunLevel7ScalabilityAndPerformanceAsync()
     {
         PrintLevelHeader(7, "Scalability & Performance — Span<T>, Stackalloc, Zero-Allocation GUIDv7");
@@ -739,9 +722,7 @@ public static class Program
         return Task.CompletedTask;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // LEVEL 8: Customization — Middleware, Custom IExecutionStrategy
-    // ─────────────────────────────────────────────────────────────────────────
     private static async Task RunLevel8CustomizationAndMiddlewaresAsync()
     {
         PrintLevelHeader(8, "Customization — Middleware Pipeline, MiddlewarePipeline.Build, IExecutionStrategy");
@@ -765,14 +746,12 @@ public static class Program
         // ── Multiple middlewares + Validation ────────────────────────────────
         Console.WriteLine(" [2] Three-stage middleware pipeline (Validation → Logging → Performance → Handler):");
         {
-            // Register ValidationMiddleware as singleton so we can inspect its state after dispatch.
-            // AddEventMiddleware<T> also picks it up as IEventMiddleware for pipeline inclusion.
-            var validationMiddleware = new ValidationMiddleware();
-
+            // Register stateful ValidationMiddleware as Scoped (Singleton middlewares with mutable List<T>
+            // fields are rejected by EventBus DI safety guards to prevent cross-request data races).
             var services = new ServiceCollection();
-            services.AddSingleton(validationMiddleware);         // concrete singleton for state inspection
+            services.AddScoped<ValidationMiddleware>();
+            services.AddScoped<IEventMiddleware>(sp => sp.GetRequiredService<ValidationMiddleware>());
             services.AddEventBus();
-            services.AddEventMiddleware<ValidationMiddleware>(); // pipeline inclusion
             services.AddEventMiddleware<LoggingEventMiddleware>();
             services.AddEventMiddleware<PerformanceMetricsMiddleware>();
             services.AddEventHandler<OrderShippedIntegrationEvent, SendShipmentNotificationHandler>();
@@ -783,6 +762,7 @@ public static class Program
             var evt = new OrderShippedIntegrationEvent(EventId.New(), Guid.NewGuid(), "TRK-ABC-001", "UPS", DateTimeOffset.UtcNow);
             await bus.PublishAsync(evt);
 
+            var validationMiddleware = scope.ServiceProvider.GetRequiredService<ValidationMiddleware>();
             Console.WriteLine($"     ValidationMiddleware.ValidationLog.Count: {validationMiddleware.ValidationLog.Count}");
         }
 
@@ -859,8 +839,7 @@ public static class Program
 
         // ── HandlerScopePolicy.ReuseAmbientScope (GAP-004) ──────────────────
         Console.WriteLine(" [7] HandlerScopePolicy.ReuseAmbientScope — handlers share caller's IServiceProvider:");
-        Console.WriteLine("     ⚠  WARNING: Only safe with EventExecutionMode.Sequential.");
-        Console.WriteLine("     ⚠  With Parallel mode, all handlers share the scope concurrently — requires thread-safe dependencies.");
+        Console.WriteLine("     ⚠  WARNING: Strictly restricted to EventExecutionMode.Sequential (throws InvalidOperationException in Parallel mode).");
         {
             var services = new ServiceCollection();
             services.AddEventBus(opts =>
@@ -892,9 +871,7 @@ public static class Program
     }
 
 
-    // ─────────────────────────────────────────────────────────────────────────
     // LEVEL 9: Ecosystem — CloudEvents, Full Testing DSL, Diagnostics
-    // ─────────────────────────────────────────────────────────────────────────
     private static async Task RunLevel9EcosystemExtensionsAsync()
     {
         PrintLevelHeader(9, "Ecosystem Extensions — CloudEvents v1.0, Full Testing DSL & Diagnostics");
@@ -1151,9 +1128,7 @@ public static class Program
         Console.WriteLine();
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // LEVEL 10: Enterprise Native AOT — JSON Serialization
-    // ─────────────────────────────────────────────────────────────────────────
     private static Task RunLevel10EnterpriseAotAsync()
     {
         PrintLevelHeader(10, "Enterprise Architecture — 100% Native AOT Zero-Reflection JSON Serialization");
@@ -1237,14 +1212,11 @@ public static class Program
             Console.WriteLine("     TenantIdJsonConverter        — TenantId ↔ string");
             Console.WriteLine("     EventMetadataJsonConverter   — EventMetadata ↔ object");
 
-            // Serialize just the metadata using AOT context (not reflection-based)
-            // Note: JsonSerializer.Serialize<T>(T, JsonSerializerOptions) is reflection-based.
-            // For AOT, use a JsonTypeInfo or context overload. Here we use a safe fallback string representation.
+            // JsonSerializer.Serialize<T>(T, JsonSerializerOptions) uses reflection; AOT requires JsonTypeInfo or JsonSerializerContext.
             var metaJson = $"{{\"correlationId\":\"{metadata.CorrelationId}\",\"causationId\":\"{metadata.CausationId}\",\"tenantId\":\"{metadata.TenantId}\",\"source\":\"{metadata.Source}\",\"headers\":{metadata.CustomHeaders.Count}}}";
             Console.WriteLine($"     EventMetadata serialized:    {metaJson[..Math.Min(120, metaJson.Length)]}...");
         }
 
-        // ── Envelope Packaging Note ──────────────────────────────────────────
         Console.WriteLine(" [6] EventEnvelope & Metadata Packaging for Transactional Relays:");
         Console.WriteLine("     EventEnvelope<T>.Create(domainEvent, metadata) encapsulates domain state and context.");
         Console.WriteLine("     Ready for atomic database persistence via Transactional Outbox (EricksonLopez.Outbox).");
@@ -1252,10 +1224,6 @@ public static class Program
 
         return Task.CompletedTask;
     }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // Helpers
-    // ─────────────────────────────────────────────────────────────────────────
     private static void PrintLevelHeader(int level, string title)
     {
         Console.ForegroundColor = ConsoleColor.Green;

@@ -2,7 +2,7 @@
   "stryker-config": {
     "project": "EricksonLopez.Events.CloudEvents.csproj",
     "test-projects": [
-      "EricksonLopez.Events.CloudEvents.Tests.csproj"
+      "EricksonLopez.Events.CloudEvents.Tests/EricksonLopez.Events.CloudEvents.Tests.csproj"
     ],
     "mutate": [
       "**/*.cs",

@@ -1,12 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework></TargetFramework>
-    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
+    <TargetFramework>net10.0</TargetFramework>
     <Description>Event dispatching, bus orchestration and ambient pipeline primitives for decoupled, event-driven .NET applications, designed for trimming and Native AOT.</Description>
     <PackageTags>$(CommonPackageTags);event-bus;in-memory;dispatcher;pubsub;middleware;dependency-injection;domain-events;integration-events;ddd;clean-architecture</PackageTags>
     <Nullable>enable</Nullable>
-    <LangVersion>latest</LangVersion>
     <IsAotCompatible>true</IsAotCompatible>
     <IsTrimmable>true</IsTrimmable>
   </PropertyGroup>
@@ -23,6 +21,42 @@
   <ItemGroup>
     <InternalsVisibleTo Include="EricksonLopez.Events.UnitTests" />
     <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
+  </ItemGroup>
+
+  <!-- Relocated L0 types forwarded to EricksonLopez.Events.Contracts (ADR-038) -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.TypeForwardedToAttribute">
+      <_Parameter1>global::EricksonLopez.Events.Envelopes.EventEnvelope</_Parameter1>
+      <_Parameter1_TypeName>System.Type</_Parameter1_TypeName>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.TypeForwardedToAttribute">
+      <_Parameter1>global::EricksonLopez.Events.Envelopes.EventEnvelope&lt;&gt;</_Parameter1>
+      <_Parameter1_TypeName>System.Type</_Parameter1_TypeName>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.TypeForwardedToAttribute">
+      <_Parameter1>global::EricksonLopez.Events.Exceptions.EventTypeNotFoundException</_Parameter1>
+      <_Parameter1_TypeName>System.Type</_Parameter1_TypeName>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.TypeForwardedToAttribute">
+      <_Parameter1>global::EricksonLopez.Events.Registry.EventTypeDescriptor</_Parameter1>
+      <_Parameter1_TypeName>System.Type</_Parameter1_TypeName>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.TypeForwardedToAttribute">
+      <_Parameter1>global::EricksonLopez.Events.Registry.IEventTypeRegistry</_Parameter1>
+      <_Parameter1_TypeName>System.Type</_Parameter1_TypeName>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.TypeForwardedToAttribute">
+      <_Parameter1>global::EricksonLopez.Events.Registry.EventTypeRegistry</_Parameter1>
+      <_Parameter1_TypeName>System.Type</_Parameter1_TypeName>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.TypeForwardedToAttribute">
+      <_Parameter1>global::EricksonLopez.Events.Registry.EventTypeRegistryBuilder</_Parameter1>
+      <_Parameter1_TypeName>System.Type</_Parameter1_TypeName>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.TypeForwardedToAttribute">
+      <_Parameter1>global::EricksonLopez.Events.Registry.StaticEventTypeRegistry</_Parameter1>
+      <_Parameter1_TypeName>System.Type</_Parameter1_TypeName>
+    </AssemblyAttribute>
   </ItemGroup>
 
 </Project>

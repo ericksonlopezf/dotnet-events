@@ -1,6 +1,6 @@
 # Testing Strategy & Architecture — EricksonLopez.Events
 
-Welcome to the testing documentation for `EricksonLopez.Events`. This document serves as the primary onboarding and architectural reference for testing practices across the repository.
+Testing documentation for `EricksonLopez.Events`. This document serves as the primary architectural reference for testing practices across the repository.
 
 ---
 
@@ -45,7 +45,7 @@ Execute the full solution test suite (455+ tests across 8 test projects):
 |---|---|---|---|
 | **Unit Tests** | `[Trait("Category", "Unit")]` | Fast, isolated verification of algorithms, value objects, registries, strategies, and pipelines. | `EventBusTests`, `ExecutionStrategiesTests`, `IdentifiersTests` |
 | **Integration Tests** | `[Trait("Category", "Integration")]` | Verification of multi-component interaction with realistic DI containers and diagnostics. | `EventsOpenTelemetryTests`, `EventBusIntegrationTests` |
-| **Architecture Tests** | `[Trait("Category", "Architecture")]` | Enforce DDD boundaries, dependency isolation (e.g. core cannot depend on infrastructure), and naming invariants using `NetArchTest.Rules`. | `ArchitectureRulesTests` |
+| **Architecture Tests** | `[Trait("Category", "Architecture")]` | Enforce DDD boundaries, dependency isolation (e.g. core cannot depend on infrastructure), and naming invariants using deterministic BCL `System.Reflection` assertions. | `ArchitectureRulesTests` |
 | **Property-Based Tests** | `[Property]` (FsCheck) | Generative property testing over thousands of arbitrary inputs (GUIDs, strings, offsets). | Roundtrip serialization tests, identifier equality, sorting monotonic order. |
 | **Roslyn Analyzer Tests** | `[Trait("Category", "Unit")]` | Compile-time syntax/semantic diagnostics and generator verification via `RoslynTestBed`. | `AnalyzerTests`, `EventIncrementalGeneratorTests` |
 | **NativeAOT Smoke Tests** | `[Trait("Category", "NativeAOT")]` | Verify zero trim warnings, reflection-free execution, and source generator compatibility. | `NativeAotValidationTests` |
@@ -65,7 +65,7 @@ using var fixture = new EventBusTestFixture()
     .WithEventMiddleware<LoggingMiddleware>(ServiceLifetime.Singleton);
 
 var bus = fixture.GetBus();
-await bus.PublishAsync(new OrderPlacedEvent(...));
+await bus.PublishAsync(new OrderPlacedEvent(EventId.New(), DateTimeOffset.UtcNow));
 ```
 
 ### 3.2 `ActivityTestScope` & `MeterTestScope` (Thread-Safe Diagnostic Listeners)

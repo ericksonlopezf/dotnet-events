@@ -15,7 +15,7 @@ flowchart TD
     subgraph Matrix["Build & Test Matrix (dotnet-build-test.yml)"]
         Restore["dotnet restore EricksonLopez.Events.slnx"]
         Build["dotnet build -c Release (WarningsAsErrors=true)"]
-        Test["dotnet test -c Release (455+ Tests across 8 Test Projects)"]
+        Test["dotnet test -c Release (790 Tests across 16 Test Projects)"]
         Coverage["Collect XPlat Code Coverage & Upload to Codecov"]
         Sonar["SonarQube Static Analysis (if token set)"]
         
@@ -81,28 +81,28 @@ The repository maintains **11 distinct workflows** catering to continuous integr
   * `push` to `main`, `develop`
   * `pull_request` targeting `main`, `develop`
 * **Orchestration:** Dispatches reusable matrix jobs:
-  1. `.github/workflows/dotnet-build-test.yml`: Cross-platform build and test matrix on `windows-latest` and `ubuntu-latest`.
-  2. `.github/workflows/aot-smoke-test.yml`: Native AOT binary compilation and execution validation.
+  1. `.github/workflows/dotnet-build-test.yml`: Build and test pipeline on `ubuntu-latest`.
+  2. `.github/workflows/aot-smoke-test.yml`: Native AOT binary compilation and execution validation on `ubuntu-latest`.
 
 ### 2.2 Reusable Build & Test Matrix: `.github/workflows/dotnet-build-test.yml`
 
 * **Triggers:** Reusable workflow (`workflow_call`).
-* **Runners:** `windows-latest`, `ubuntu-latest`.
+* **Runner:** `ubuntu-latest`.
 * **Execution Steps:**
   1. Sets up .NET SDK 10.0.x.
-  2. Restores Strong Name key from `SNK_KEY` secret.
+  2. Restores Strong Name key from `SNK_KEY` secret (`PublicSign=false`).
   3. Restores solution dependencies via `dotnet restore EricksonLopez.Events.slnx`.
-  4. Builds in Release configuration with `TreatWarningsAsErrors=true`.
-  5. Executes all 455+ unit, integration, architecture, and generator tests with XPlat code coverage collection.
+  4. Builds in Release configuration with `TreatWarningsAsErrors=true`, `LangVersion=14.0`, `AnalysisLevel=10.0-recommended`, and `ImplicitUsings=disable`.
+  5. Executes all 790 unit, integration, architecture, concurrency, security, chaos, fuzzing, performance, reliability, AOT, API, and generator tests with XPlat code coverage collection.
   6. Uploads coverage reports to Codecov (`CODECOV_TOKEN`).
   7. Executes SonarCloud static analysis on Ubuntu runner (when `SONAR_TOKEN` is configured).
 
 ### 2.3 Native AOT Smoke Test: `.github/workflows/aot-smoke-test.yml`
 
-* **Triggers:** Reusable workflow (`workflow_call`).
-* **Runners:** `windows-latest`, `ubuntu-latest`.
+* **Triggers:** Reusable workflow (`workflow_call`), `workflow_dispatch`.
+* **Runner:** `ubuntu-latest` (cross-platform `windows-latest` + `ubuntu-latest` AOT binary execution also runs daily in `nightly.yml`).
 * **Execution Steps:**
-  1. Publishes `tests/EricksonLopez.Events.AotSmokeTest/EricksonLopez.Events.AotSmokeTest.csproj` under `-c Release -p:PublishAot=true` targeting `win-x64` and `linux-x64`.
+  1. Publishes `tests/EricksonLopez.Events.AotSmokeTest/EricksonLopez.Events.AotSmokeTest.csproj` under `-c Release -r linux-x64 -p:PublishAot=true -p:TreatWarningsAsErrors=true`.
   2. Executes compiled native binary with zero trimming warnings (`IL2026`, `IL3050`), validating full end-to-end event bus registration, dispatch, and serialization in Native AOT.
 
 ### 2.4 Benchmark Regression Gate: `.github/workflows/benchmark-regression-gate.yml`
@@ -120,16 +120,16 @@ The repository maintains **11 distinct workflows** catering to continuous integr
 * **Triggers:**
   * `push` tags `v*`.
   * `workflow_dispatch` (with input filters and `commit-results` options).
-* **Runner:** `ubuntu-latest` (with multi-version .NET 8.0.x and 10.0.x).
-* **Execution Steps:** Runs BenchmarkDotNet short jobs across runtimes `net8.0` and `net10.0`, exports JSON and Markdown summaries, uploads artifacts, and commits updated performance baselines back to `benchmarks/results/`.
+* **Runner:** `ubuntu-latest` (.NET 10.0.x).
+* **Execution Steps:** Runs BenchmarkDotNet short jobs on `net10.0`, exports JSON and Markdown summaries, uploads artifacts, and commits updated performance baselines back to `benchmarks/results/`.
 
 ### 2.6 Weekly Deep Benchmarks: `.github/workflows/weekly-benchmarks.yml`
 
 * **Triggers:**
   * `schedule`: Weekly on Sunday at `02:00 UTC` (`0 2 * * 0`).
   * `workflow_dispatch`.
-* **Runner:** `ubuntu-latest` (with multi-version .NET 8.0.x, 9.0.x, and 10.0.x).
-* **Execution Steps:** Executes Default Job benchmarks with extended warmups across .NET 8, 9, and 10; updates long-term performance tracking baselines.
+* **Runner:** `ubuntu-latest` (.NET 10.0.x).
+* **Execution Steps:** Executes Default Job benchmarks with extended warmups on .NET 10; updates long-term performance tracking baselines.
 
 ### 2.7 Mutation Testing: `.github/workflows/mutation-testing.yml`
 
@@ -175,18 +175,18 @@ The repository maintains **11 distinct workflows** catering to continuous integr
 
 * **Triggers:** `push` to `main`.
 * **Runner:** `ubuntu-latest`.
-* **Execution Steps:** Uses `googleapis/release-please-action@v4` with `.release-please-config.json` and `.release-please-manifest.json` to analyze Conventional Commits, maintain `CHANGELOG.md`, update versions, and create release PRs. When a release PR is merged, it dispatches `publish.yml` with the release version.
+* **Execution Steps:** Uses `googleapis/release-please-action@v4` with `.release-please-config.json` (`skip-changelog: true`) and `.release-please-manifest.json` to analyze Conventional Commits, update `VersionPrefix` in `Directory.Build.props`, and create release PRs. When a release PR is merged, it dispatches `publish.yml` with the release version.
 
 ### 2.11 Repository Compliance Gate: `.github/workflows/repo-compliance.yml`
 
 * **Triggers:** `push` to `main`, `pull_request` targeting `main`, `workflow_dispatch`.
 * **Runner:** `ubuntu-latest`.
-* **Execution Steps:** Executes [`scripts/verify-compliance.ps1`](../../scripts/verify-compliance.ps1) to audit architectural boundaries, one-type-per-file compliance, and NuGet packaging integrity.
+* **Execution Steps:** Executes [`scripts/verify-compliance.ps1`](../../scripts/verify-compliance.ps1) to audit architectural boundaries, one-type-per-file compliance, and NuGet packaging integrity, followed by restore, Release build, test, and pack.
 
 ### 2.12 Automated Dependency Updates: `.github/dependabot.yml`
 
 * **Ecosystems & Schedule:**
-  * `nuget`: Weekly on **Monday at 03:00 UTC** (limit: 10 PRs). Configured with automated groups for `microsoft-extensions`, `opentelemetry`, and `test-dependencies`.
+  * `nuget`: Weekly on **Monday at 03:00 UTC** (limit: 10 PRs). Configured with automated groups for `microsoft-extensions`, `roslyn`, `opentelemetry`, and `test-dependencies` (`xunit*`, `AwesomeAssertions*`, `NSubstitute*`, `FsCheck*`, `coverlet.*`, `Microsoft.NET.Test.Sdk`).
   * `github-actions`: Weekly on **Monday at 03:00 UTC** (limit: 5 PRs).
 
 ---
@@ -196,10 +196,10 @@ The repository maintains **11 distinct workflows** catering to continuous integr
 | Quality Gate | Tool / Mechanism | Configured Threshold | Status |
 | :--- | :--- | :---: | :---: |
 | **Compiler Warnings** | MSBuild `TreatWarningsAsErrors=true` | 0 Warnings | ✅ Enforced |
-| **Static Code Analysis** | Roslyn `AnalysisLevel=latest-recommended` + Custom Analyzers | 0 Violations | ✅ Enforced |
+| **Static Code Analysis** | Roslyn `AnalysisLevel=10.0-recommended` + Custom Analyzers | 0 Violations | ✅ Enforced |
 | **Code Style** | `.editorconfig` + `EnforceCodeStyleInBuild=true` | 0 Violations | ✅ Enforced |
-| **Unit & Integration Tests** | xUnit 2.9.3 + AwesomeAssertions 9.6.0 | 455+ Tests Passing across 8 Projects | ✅ Enforced |
-| **Architecture Boundaries** | NetArchTest.eNhancedEdition 1.4.5 | All Boundary Rules Passing | ✅ Enforced |
+| **Unit & Integration Tests** | xUnit 2.9.3 + AwesomeAssertions 9.6.0 | 790 Tests Passing across 16 Projects | ✅ Enforced |
+| **Architecture Boundaries** | BCL `System.Reflection` (`ArchitectureRulesTests`) | All Boundary Rules Passing | ✅ Enforced |
 | **Mutation Testing** | Stryker.NET (7 modular configs) | `break: 95%` (Score $\ge 98\%$) | ✅ Enforced |
 | **Native AOT & Trimming** | IL Compiler (`PublishAot=true`, `IsTrimmable=true`) | 0 Trimming Warnings, Smoke Binary Passing | ✅ Enforced |
 | **Benchmark Regression** | BenchmarkDotNet + Regression Gate Script | 0 B Alloc Invariant, $\le 5\%$ Latency Regr. | ✅ Enforced |
@@ -235,13 +235,15 @@ Per [ADR-031](../adr/adr-031-stryker-mutation-testing-policy.md), mutation testi
 
 ## 5. Roslyn Security & Architecture Analyzers
 
-The `EricksonLopez.Events.Generators` package ships with 5 compile-time Roslyn analyzers:
+The `EricksonLopez.Events.Generators` package ships with 7 compile-time Roslyn analyzer rules (`ELE001`–`ELE007`):
 
-- **`ELE001` (Event Immutability Rule)**: Enforces that types implementing `IEvent` are defined as `readonly record struct` or `sealed record` with init-only properties (Error, DDD.Design).
+- **`ELE001` (Event Immutability Rule)**: Enforces that types implementing `IEvent` are defined as `readonly record struct` or `sealed record` with init-only properties and `readonly` fields (Error, DDD.Design).
 - **`ELE002` (Event Version Validation)**: Ensures `[EventVersion]` specifies a positive monotonic integer greater than zero (Error, DDD.Design).
 - **`ELE003` (Event Name Validation)**: Flags invalid, empty, or whitespace-only event names in `[EventName]` (Warning, DDD.Design).
 - **`ELE004` (Event Source Validation)**: Validates non-empty event source URI/identifier strings in `[EventSource]` (Warning, DDD.Design).
 - **`ELE005` (Domain Event Boundary Rule)**: Prevents `IDomainEvent` implementations from leaking across integration event contracts or public boundaries (Warning, DDD.Architecture).
+- **`ELE006` (Immutable Collection Property Rule)**: Flags mutable collection types (`List<T>`, `Dictionary<K, V>`, `ConcurrentDictionary<K, V>`) on event contracts (Warning, DDD.Design).
+- **`ELE007` (Reference-Type Handler Rule)**: Rejects value-type (`struct` / `record struct`) implementations of `IEventHandler<T>` or `IEnvelopeEventHandler<T>` (Error, DDD.Design).
 
 ---
 
@@ -250,7 +252,7 @@ The `EricksonLopez.Events.Generators` package ships with 5 compile-time Roslyn a
 1. **Central Package Management (CPM)**: All dependency versions are centrally locked in [`Directory.Packages.props`](../../Directory.Packages.props).
 2. **Reproducible Builds**: All assemblies are compiled with `EmbedUntrackedSources=true` and `PublishRepositoryUrl=true`.
 3. **Symbol Packages**: Debug symbols are embedded and packaged as `.snupkg` files (`IncludeSymbols=true`).
-4. **Strong Name Signing**: All production assemblies are strongly named with `EricksonLopez.snk`.
+4. **Strong Name Signing**: All production assemblies are strong-name signed with `EricksonLopez.pub.snk` (`PublicSign=true` locally; full RSA signing via `SNK_KEY` with `PublicSign=false` in CI).
 5. **OIDC Trusted Publishing**: NuGet packages are pushed without long-lived API tokens using short-lived OpenID Connect tokens via `NuGet/login@v1`.
 6. **Provenance Attestation**: Cryptographic build provenance attestations are generated with `actions/attest-build-provenance@v2` and signed via Sigstore.
 
@@ -261,6 +263,6 @@ The `EricksonLopez.Events.Generators` package ships with 5 compile-time Roslyn a
 | Item | Description | Impact | Remediation |
 | :--- | :--- | :---: | :--- |
 | **Mutation Testing CI Duration** | Full 7-module Stryker suite takes substantial execution time on standard CI runners. | Low | Retain weekly schedule and selective workflow dispatch; evaluate mutant filtering on PR diffs. |
-| **Roslyn Analyzer Test Expansion** | Expand analyzer unit tests to cover rare edge cases with generic record structs and multi-target compilation. | Low | Add specialized analyzer test cases in `tests/EricksonLopez.Events.Generators.Tests`. |
+| **Roslyn Analyzer Test Expansion** | Expand analyzer unit tests to cover rare edge cases with generic record structs and nested partial declarations. | Low | Add specialized analyzer test cases in `tests/EricksonLopez.Events.Generators.Tests`. |
 
 

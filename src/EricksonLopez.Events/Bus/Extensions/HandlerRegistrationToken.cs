@@ -5,7 +5,7 @@ using EricksonLopez.Events.Bus.Registry;
 namespace EricksonLopez.Events.Bus.Extensions;
 
 /// <summary>
-/// Token used to transfer handler registrations into the singleton <see cref="HandlerRegistry"/>.
+/// Represents a registration token used to transfer handler registrations into the singleton <see cref="HandlerRegistry"/>.
 /// </summary>
 public sealed class HandlerRegistrationToken
 {

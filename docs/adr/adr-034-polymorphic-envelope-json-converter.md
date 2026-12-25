@@ -27,9 +27,9 @@ How should `EricksonLopez.Events.Serialization.SystemTextJson` serialize generic
 Adopt **Option 3**. Implement `EventEnvelopeJsonConverterFactory` in `EricksonLopez.Events.Serialization.SystemTextJson.Converters`. When registering converters via `services.AddEventsConverters()` or configuring `JsonSerializerOptions`, the factory resolves `EventEnvelope<T>` converters safely, delegating to compile-time generated `JsonSerializerContext` metadata for inner payloads.
 
 ## Rationale
-- Compliant with .NET 8, 9, and 10 Native AOT trimming requirements.
+- Compliant with .NET 10 LTS Native AOT trimming requirements.
 - Zero runtime code generation (`Reflection.Emit`) or unconstrained generic reflection.
-- Integrates seamlessly with standard BCL `System.Text.Json` source generator workflows.
+- Integrates directly with standard BCL `System.Text.Json` source generator workflows.
 
 ## Consequences
 - **Positive:** Full polymorphic serialization support for generic event envelopes without runtime reflection warnings.
