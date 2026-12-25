@@ -19,8 +19,8 @@ public static class EventPublisherExtensions
     /// <param name="publisher">The event publisher instance.</param>
     /// <param name="envelope">The envelope wrapping the event payload to publish.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
-    /// <returns>A <see cref="ValueTask"/> representing the asynchronous operation.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="publisher"/> or <paramref name="envelope"/> is <see langword="null"/></exception>
+    /// <returns>A <see cref="ValueTask"/> representing the asynchronous (or synchronously completed) operation.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="publisher"/> or <paramref name="envelope"/> is <see langword="null"/>.</exception>
     public static ValueTask PublishAsync<TEvent>(
         this IEventPublisher publisher,
         EventEnvelope<TEvent> envelope,
@@ -40,8 +40,8 @@ public static class EventPublisherExtensions
     /// <param name="publisher">The event publisher instance.</param>
     /// <param name="envelope">The envelope wrapping the event payload to publish.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
-    /// <returns>A <see cref="ValueTask"/> representing the asynchronous operation.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="publisher"/> or <paramref name="envelope"/> is <see langword="null"/></exception>
+    /// <returns>A <see cref="ValueTask"/> representing the asynchronous (or synchronously completed) operation.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="publisher"/> or <paramref name="envelope"/> is <see langword="null"/>.</exception>
     public static ValueTask PublishAsync<TEvent>(
         this IEventPublisher publisher,
         IEventEnvelope<TEvent> envelope,

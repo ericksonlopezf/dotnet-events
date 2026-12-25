@@ -30,7 +30,7 @@ public sealed class EventEnvelopeTestBuilder<TEvent> where TEvent : IEvent
     /// Initializes a new instance of the <see cref="EventEnvelopeTestBuilder{TEvent}"/> class wrapping the specified payload.
     /// </summary>
     /// <param name="payload">The event payload.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="payload"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="payload"/> is <see langword="null"/>.</exception>
     public EventEnvelopeTestBuilder(TEvent payload)
     {
         _payload = payload ?? throw new ArgumentNullException(nameof(payload));
@@ -52,6 +52,7 @@ public sealed class EventEnvelopeTestBuilder<TEvent> where TEvent : IEvent
     /// </summary>
     /// <param name="eventType">The semantic event type name.</param>
     /// <returns>The current builder instance.</returns>
+    /// <exception cref="ArgumentException"><paramref name="eventType"/> is <see langword="null"/>, empty, white-space, or contains ASCII control characters.</exception>
     public EventEnvelopeTestBuilder<TEvent> WithType(string eventType)
     {
         _type = EventType.From(eventType);
@@ -63,6 +64,7 @@ public sealed class EventEnvelopeTestBuilder<TEvent> where TEvent : IEvent
     /// </summary>
     /// <param name="version">The contract version.</param>
     /// <returns>The current builder instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="version"/> is equal to zero.</exception>
     public EventEnvelopeTestBuilder<TEvent> WithVersion(uint version)
     {
         _version = EventVersion.From(version);
@@ -85,6 +87,7 @@ public sealed class EventEnvelopeTestBuilder<TEvent> where TEvent : IEvent
     /// </summary>
     /// <param name="correlationId">The correlation identifier string.</param>
     /// <returns>The current builder instance.</returns>
+    /// <exception cref="ArgumentException"><paramref name="correlationId"/> contains ASCII control characters.</exception>
     public EventEnvelopeTestBuilder<TEvent> WithCorrelationId(string correlationId)
     {
         _correlationId = CorrelationId.From(correlationId);
@@ -96,6 +99,7 @@ public sealed class EventEnvelopeTestBuilder<TEvent> where TEvent : IEvent
     /// </summary>
     /// <param name="causationId">The causation identifier string.</param>
     /// <returns>The current builder instance.</returns>
+    /// <exception cref="ArgumentException"><paramref name="causationId"/> contains ASCII control characters.</exception>
     public EventEnvelopeTestBuilder<TEvent> WithCausationId(string causationId)
     {
         _causationId = CausationId.From(causationId);
@@ -107,6 +111,7 @@ public sealed class EventEnvelopeTestBuilder<TEvent> where TEvent : IEvent
     /// </summary>
     /// <param name="tenantId">The tenant identifier string.</param>
     /// <returns>The current builder instance.</returns>
+    /// <exception cref="ArgumentException"><paramref name="tenantId"/> contains ASCII control characters.</exception>
     public EventEnvelopeTestBuilder<TEvent> WithTenantId(string tenantId)
     {
         _tenantId = TenantId.From(tenantId);
@@ -141,8 +146,8 @@ public sealed class EventEnvelopeTestBuilder<TEvent> where TEvent : IEvent
     /// <param name="key">The header key.</param>
     /// <param name="value">The header value.</param>
     /// <returns>The current builder instance.</returns>
-    /// <exception cref="ArgumentException"><paramref name="key"/> is <see langword="null"/>, empty, or consists only of white-space characters</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentException"><paramref name="key"/> is <see langword="null"/>, empty, or consists only of white-space characters.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is <see langword="null"/>.</exception>
     public EventEnvelopeTestBuilder<TEvent> WithHeader(string key, string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
@@ -155,6 +160,8 @@ public sealed class EventEnvelopeTestBuilder<TEvent> where TEvent : IEvent
     /// Builds the configured <see cref="EventEnvelope{TEvent}"/> instance.
     /// </summary>
     /// <returns>A new <see cref="EventEnvelope{TEvent}"/> instance.</returns>
+    /// <exception cref="ArgumentException">Configured source, content type, or custom header entries contain invalid ASCII control characters.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The number of custom headers exceeds <see cref="EventMetadata.MaxCustomHeaders"/>.</exception>
     public EventEnvelope<TEvent> Build()
     {
         var metaBuilder = new EventMetadataBuilder();
@@ -191,10 +198,12 @@ public sealed class EventEnvelopeTestBuilder<TEvent> where TEvent : IEvent
 
         var metadata = metaBuilder.Build();
 
+        var descriptor = Registry.StaticEventTypeRegistry.GetDescriptor<TEvent>();
+
         return new EventEnvelope<TEvent>(
             id: _id ?? _payload.Id,
-            type: _type ?? EventType.From(typeof(TEvent).Name),
-            version: _version ?? EventVersion.V1,
+            type: _type ?? descriptor.EventType,
+            version: _version ?? descriptor.Version,
             occurredAt: _occurredAt ?? _payload.OccurredAt,
             payload: _payload,
             metadata: metadata);

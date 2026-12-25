@@ -7,7 +7,7 @@ using EricksonLopez.Events.Identifiers;
 namespace EricksonLopez.Events.Serialization.SystemTextJson.Converters;
 
 /// <summary>
-/// Provides Native AOT compatible JSON conversion for <see cref="CausationId"/>.
+/// Provides Native AOT compatible JSON conversion for <see cref="CausationId"/>, including dictionary property keys.
 /// </summary>
 public sealed class CausationIdJsonConverter : JsonConverter<CausationId>
 {
@@ -24,7 +24,14 @@ public sealed class CausationIdJsonConverter : JsonConverter<CausationId>
             throw new JsonException($"Expected string or null for {nameof(CausationId)}.");
         }
 
-        return new CausationId(reader.GetString()!);
+        try
+        {
+            return new CausationId(reader.GetString()!);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new JsonException($"Invalid {nameof(CausationId)} value: {ex.Message}", ex);
+        }
     }
 
     /// <inheritdoc />
@@ -32,5 +39,24 @@ public sealed class CausationIdJsonConverter : JsonConverter<CausationId>
     {
         ArgumentNullException.ThrowIfNull(writer);
         writer.WriteStringValue(value.Value);
+    }
+
+    /// <inheritdoc />
+    public override CausationId ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var raw = reader.GetString();
+        if (CausationId.TryParse(raw, out var id))
+        {
+            return id;
+        }
+
+        throw new JsonException($"Invalid {nameof(CausationId)} property name.");
+    }
+
+    /// <inheritdoc />
+    public override void WriteAsPropertyName(Utf8JsonWriter writer, CausationId value, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WritePropertyName(value.Value);
     }
 }

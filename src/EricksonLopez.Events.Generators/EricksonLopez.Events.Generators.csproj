@@ -2,10 +2,10 @@
 
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
-    <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsRoslynComponent>true</IsRoslynComponent>
+    <DevelopmentDependency>true</DevelopmentDependency>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <IncludeSymbols>false</IncludeSymbols>
@@ -26,6 +26,23 @@
   <ItemGroup>
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+
+  <Target Name="DisableAotAndTrimmingForNetStandardGenerator"
+          BeforeTargets="AddWindowsSdkKnownFrameworkReferences;ProcessFrameworkReferences;_CheckForInvalidConfigurationAndPlatform;CollectPackageReferences">
+    <PropertyGroup>
+      <PublishAot>false</PublishAot>
+      <PublishTrimmed>false</PublishTrimmed>
+      <PublishSingleFile>false</PublishSingleFile>
+      <SelfContained>false</SelfContained>
+      <_RequiresILLinkPack>false</_RequiresILLinkPack>
+      <IsAotCompatible>false</IsAotCompatible>
+      <IsTrimmable>false</IsTrimmable>
+    </PropertyGroup>
+  </Target>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EricksonLopez.Events.Generators.Tests" />
   </ItemGroup>
 
 </Project>

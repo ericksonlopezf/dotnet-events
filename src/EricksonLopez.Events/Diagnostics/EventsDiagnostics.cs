@@ -1,13 +1,12 @@
 // Copyright © Erickson Lopez. MIT License.
-using System;
 using System.Collections.Generic;
-
-namespace EricksonLopez.Events.Diagnostics;
-
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using EricksonLopez.Events.Bus.Diagnostics;
 using EricksonLopez.Events.Contracts;
 using EricksonLopez.Events.Metadata;
+
+namespace EricksonLopez.Events.Diagnostics;
 
 /// <summary>
 /// Provides zero-cost OpenTelemetry instrumentation, distributed tracing, and metrics for event operations.
@@ -24,10 +23,10 @@ public static class EventsDiagnostics
     /// </summary>
     public const string Version = "2.0.0";
 
-    /// <summary>Gets the <see cref="System.Diagnostics.ActivitySource"/> used for distributed tracing of event operations.</summary>
+    /// <summary>Gets the <see cref="System.Diagnostics.ActivitySource"/> for distributed tracing of event operations.</summary>
     public static readonly ActivitySource ActivitySource = new(SourceName, Version);
 
-    /// <summary>Gets the <see cref="System.Diagnostics.Metrics.Meter"/> used for recording event metrics.</summary>
+    /// <summary>Gets the <see cref="System.Diagnostics.Metrics.Meter"/> for recording event metrics.</summary>
     public static readonly Meter Meter = new(SourceName, Version);
 
     private static readonly Counter<long> s_eventsPublished =
@@ -49,7 +48,22 @@ public static class EventsDiagnostics
     public static Activity? StartPublishActivity<TEvent>(TEvent @event, EventMetadata? metadata = null)
         where TEvent : IEvent
     {
-        var activity = ActivitySource.StartActivity($"Event.Publish {typeof(TEvent).Name}", ActivityKind.Producer);
+        if (!ActivitySource.HasListeners())
+        {
+            return null;
+        }
+
+        string operationName = $"Event.Publish {typeof(TEvent).Name}";
+        Activity? activity;
+        if (EventBusDiagnostics.TryExtractRemoteContext(metadata, out var remoteContext) && Activity.Current is null)
+        {
+            activity = ActivitySource.StartActivity(operationName, ActivityKind.Producer, remoteContext);
+        }
+        else
+        {
+            activity = ActivitySource.StartActivity(operationName, ActivityKind.Producer);
+        }
+
         if (activity is not null)
         {
             activity.SetTag("messaging.system", "ericksonlopez.events");
@@ -118,5 +132,3 @@ public static class EventsDiagnostics
         }
     }
 }
-
-

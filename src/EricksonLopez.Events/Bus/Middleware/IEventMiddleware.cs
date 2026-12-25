@@ -19,7 +19,7 @@ public interface IEventMiddleware
     /// <param name="eventInstance">The event instance being dispatched.</param>
     /// <param name="nextHandler">The delegate representing the next middleware or terminal handler in the pipeline.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
-    /// <returns>A <see cref="ValueTask"/> representing the asynchronous operation.</returns>
+    /// <returns>A <see cref="ValueTask"/> representing the asynchronous (or synchronously completed) operation.</returns>
     ValueTask InvokeAsync<TEvent>(
         TEvent eventInstance,
         EventMiddlewareDelegate<TEvent> nextHandler,

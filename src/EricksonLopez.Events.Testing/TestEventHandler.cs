@@ -9,7 +9,7 @@ using EricksonLopez.Events.Contracts;
 namespace EricksonLopez.Events.Testing;
 
 /// <summary>
-/// Provides a test spy and stub implementation of <see cref="IEventHandler{TEvent}"/> for verifying handler executions and simulating delays or failures.
+/// Provides a thread-safe test spy and stub implementation of <see cref="IEventHandler{TEvent}"/> for verifying handler executions and simulating delays or failures.
 /// </summary>
 /// <typeparam name="TEvent">The event type to handle.</typeparam>
 [SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "Implements IEventHandler for testing.")]
@@ -18,7 +18,7 @@ public sealed class TestEventHandler<TEvent> : IEventHandler<TEvent>
 {
     private readonly List<TEvent> _handledEvents = new();
     private readonly List<DateTimeOffset> _executionTimestamps = new();
-    private readonly object _lock = new();
+    private readonly Lock _lock = new();
 
     private TimeSpan? _delay;
     private Exception? _exceptionToThrow;
@@ -72,7 +72,7 @@ public sealed class TestEventHandler<TEvent> : IEventHandler<TEvent>
     public bool WasInvoked => InvocationCount > 0;
 
     /// <summary>
-    /// Gets the last event handled, or <see langword="null"/> if none handled.
+    /// Gets the last event handled, or <see langword="default"/> if no events have been handled.
     /// </summary>
     public TEvent? LastEvent
     {
@@ -86,31 +86,40 @@ public sealed class TestEventHandler<TEvent> : IEventHandler<TEvent>
     }
 
     /// <inheritdoc />
-    /// <exception cref="ArgumentNullException"><paramref name="eventInstance"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="eventInstance"/> is <see langword="null"/>.</exception>
     public async ValueTask HandleAsync(TEvent eventInstance, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(eventInstance);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (_delay.HasValue)
+        TimeSpan? delay;
+        lock (_lock)
         {
-            await Task.Delay(_delay.Value, cancellationToken);
+            delay = _delay;
         }
 
+        if (delay.HasValue)
+        {
+            await Task.Delay(delay.Value, cancellationToken).ConfigureAwait(false);
+        }
+
+        Func<TEvent, CancellationToken, ValueTask>? callback;
         lock (_lock)
         {
             _handledEvents.Add(eventInstance);
             _executionTimestamps.Add(DateTimeOffset.UtcNow);
 
-            if (_exceptionToThrow != null)
+            if (_exceptionToThrow is not null)
             {
                 throw _exceptionToThrow;
             }
+
+            callback = _customCallback;
         }
 
-        if (_customCallback != null)
+        if (callback is not null)
         {
-            await _customCallback(eventInstance, cancellationToken);
+            await callback(eventInstance, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -119,7 +128,7 @@ public sealed class TestEventHandler<TEvent> : IEventHandler<TEvent>
     /// </summary>
     /// <param name="delay">The delay duration.</param>
     /// <returns>The current instance for chaining.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="delay"/> is less than or equal to <see cref="TimeSpan.Zero"/></exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="delay"/> is less than or equal to <see cref="TimeSpan.Zero"/>.</exception>
     public TestEventHandler<TEvent> WithDelay(TimeSpan delay)
     {
         if (delay <= TimeSpan.Zero)
@@ -127,7 +136,10 @@ public sealed class TestEventHandler<TEvent> : IEventHandler<TEvent>
             throw new ArgumentOutOfRangeException(nameof(delay), "Delay duration must be greater than zero.");
         }
 
-        _delay = delay;
+        lock (_lock)
+        {
+            _delay = delay;
+        }
         return this;
     }
 
@@ -136,10 +148,14 @@ public sealed class TestEventHandler<TEvent> : IEventHandler<TEvent>
     /// </summary>
     /// <param name="exception">The exception to throw.</param>
     /// <returns>The current instance for chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="exception"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="exception"/> is <see langword="null"/>.</exception>
     public TestEventHandler<TEvent> WithException(Exception exception)
     {
-        _exceptionToThrow = exception ?? throw new ArgumentNullException(nameof(exception));
+        ArgumentNullException.ThrowIfNull(exception);
+        lock (_lock)
+        {
+            _exceptionToThrow = exception;
+        }
         return this;
     }
 
@@ -148,27 +164,34 @@ public sealed class TestEventHandler<TEvent> : IEventHandler<TEvent>
     /// </summary>
     /// <param name="callback">The callback delegate.</param>
     /// <returns>The current instance for chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="callback"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="callback"/> is <see langword="null"/>.</exception>
     public TestEventHandler<TEvent> WithCallback(Action<TEvent> callback)
     {
         ArgumentNullException.ThrowIfNull(callback);
-        _customCallback = (evt, _) =>
+        lock (_lock)
         {
-            callback(evt);
-            return ValueTask.CompletedTask;
-        };
+            _customCallback = (evt, _) =>
+            {
+                callback(evt);
+                return ValueTask.CompletedTask;
+            };
+        }
         return this;
     }
 
     /// <summary>
     /// Configures an asynchronous callback delegate to execute on handle.
     /// </summary>
-    /// <param name="asyncCallback">The async callback delegate.</param>
+    /// <param name="asyncCallback">The asynchronous callback delegate.</param>
     /// <returns>The current instance for chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="asyncCallback"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="asyncCallback"/> is <see langword="null"/>.</exception>
     public TestEventHandler<TEvent> WithCallback(Func<TEvent, CancellationToken, ValueTask> asyncCallback)
     {
-        _customCallback = asyncCallback ?? throw new ArgumentNullException(nameof(asyncCallback));
+        ArgumentNullException.ThrowIfNull(asyncCallback);
+        lock (_lock)
+        {
+            _customCallback = asyncCallback;
+        }
         return this;
     }
 

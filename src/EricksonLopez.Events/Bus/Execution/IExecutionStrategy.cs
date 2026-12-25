@@ -24,7 +24,7 @@ public interface IExecutionStrategy
     /// <param name="serviceProvider">The service provider used to resolve handler dependencies.</param>
     /// <param name="options">The event bus configuration options.</param>
     /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
-    /// <returns>A <see cref="ValueTask"/> representing the asynchronous operation.</returns>
+    /// <returns>A <see cref="ValueTask"/> representing the asynchronous (or synchronously completed) execution operation.</returns>
     ValueTask ExecuteAsync<TEvent>(
         IReadOnlyList<HandlerDescriptor> handlers,
         TEvent eventInstance,

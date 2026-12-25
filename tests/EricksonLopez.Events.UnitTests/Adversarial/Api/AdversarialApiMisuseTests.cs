@@ -59,13 +59,13 @@ public sealed class AdversarialApiMisuseTests
     [Fact]
     public void EventType_EmptyOrWhitespace_ThrowsArgumentException()
     {
-        Action actNull = () => new EventType(null!);
+        Action actNull = () => _ = new EventType(null!);
         actNull.Should().Throw<ArgumentException>();
 
-        Action actEmpty = () => new EventType("");
+        Action actEmpty = () => _ = new EventType("");
         actEmpty.Should().Throw<ArgumentException>();
 
-        Action actWhitespace = () => new EventType("   ");
+        Action actWhitespace = () => _ = new EventType("   ");
         actWhitespace.Should().Throw<ArgumentException>();
     }
 }

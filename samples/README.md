@@ -1,30 +1,36 @@
 # Samples and Showcase Directory — EricksonLopez.Events
 
-This directory contains the official reference implementations for the repository.
+This directory contains the canonical executable Showcase and specialized reference harnesses for **EricksonLopez.Events**.
 
 ---
 
 ## Available Projects
 
-### 1. `ECommerce.Sample`
-Multi-layer reference implementation (Clean Architecture + DDD) demonstrating the 10 progressive levels of the official Showcase:
-- **`ECommerce.Domain`**: DDD entities and aggregates with pure domain events and `EventId` identifiers (Guid v7).
-- **`ECommerce.Application`**: Use cases, integration events with `[EventName]`, `[EventVersion]`, `[EventSource]` attributes, and typed handlers.
-- **`ECommerce.Infrastructure`**: Pipeline middlewares, Outbox support, and Native AOT serializer with `System.Text.Json.JsonSerializerContext`.
-- **`ECommerce.App`**: Executable console application stepping through levels 0 to 10 with assertion validation.
+### 1. `EricksonLopez.Events.Showcase` (Canonical Reference Showcase — Levels 00 to 11)
+Canonical executable specification covering 100% of all 7 `src/` packages (including `EricksonLopez.Events.Generators`, `CloudEvents`, `OpenTelemetry`, `Serialization.SystemTextJson`, and `Testing`):
+- **`Levels/Level00_*.cs`..`Level11_*.cs`**: Progressive curriculum from Conceptual & Invariant Foundation (`Level 00`) through Comprehensive Public API Coverage Gate (`Level 11`).
+- **`Support/`**: Clean Architecture domain/integration events, handlers, middlewares, custom `IExecutionStrategy`, custom `IEventExecutionTracker`, local `InMemoryOutboxStore`, and Native AOT `ShowcaseJsonContext`.
+- **Dual-Mode Execution**: Interactive menu or autonomous CI verification (`--all` / `-a`).
 
 ```bash
-# Run the ECommerce Showcase
-dotnet run --project samples/ECommerce.Sample/ECommerce.App
+# Run all 12 Showcase levels non-interactively
+dotnet run --project samples/EricksonLopez.Events.Showcase -c Release -- --all
 ```
 
 ---
 
-### 2. `NativeAotSample`
-Smoke test for Native AOT & Trimming compilation and execution with zero runtime reflection.
+### 2. `ECommerce.Sample`
+Multi-layer e-commerce DDD sample (`ECommerce.Domain`, `ECommerce.Application`, `ECommerce.Infrastructure`, `ECommerce.App`).
 
 ```bash
-# Run the Native AOT Smoke Test
-dotnet run --project samples/NativeAotSample
+dotnet run --project samples/ECommerce.Sample/ECommerce.App -c Release
 ```
 
+---
+
+### 3. `NativeAotSample`
+Standalone `<PublishAot>true</PublishAot>` & Trimming smoke test with `EricksonLopez.Events.Generators` and zero runtime reflection.
+
+```bash
+dotnet run --project samples/NativeAotSample -c Release
+```

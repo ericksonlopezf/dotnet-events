@@ -44,7 +44,7 @@ public sealed class TestInfrastructureTests
     }
 
     [Fact]
-    public void ActivityTestScope_CapturesStartedAndStoppedActivities()
+    public void ActivityTestScope_ActiveSource_CapturesStartedAndStoppedActivities()
     {
         const string sourceName = "Test.Activity.Source";
         using var source = new ActivitySource(sourceName);
@@ -60,7 +60,7 @@ public sealed class TestInfrastructureTests
     }
 
     [Fact]
-    public void MeterTestScope_CapturesLongAndDoubleMeasurements()
+    public void MeterTestScope_ActiveMeter_CapturesLongAndDoubleMeasurements()
     {
         const string meterName = "Test.Meter.Source";
         using var meter = new Meter(meterName);
@@ -78,7 +78,7 @@ public sealed class TestInfrastructureTests
     }
 
     [Fact]
-    public async Task EventBusTestFixture_BuildsAndDispatchesCorrectly()
+    public async Task EventBusTestFixture_ConfiguredHandlers_BuildsAndDispatchesCorrectly()
     {
         using var fixture = new EventBusTestFixture()
             .WithOptions(opts => opts.MaxReentrancyDepth = 20)

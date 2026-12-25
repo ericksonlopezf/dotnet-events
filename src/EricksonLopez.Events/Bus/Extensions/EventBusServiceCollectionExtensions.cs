@@ -1,18 +1,19 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
-using System.Threading;
-
-namespace EricksonLopez.Events.Bus.Extensions;
-
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Threading.Tasks;
-using EricksonLopez.Events.Bus;
+using System.Reflection;
+using System.Text;
+using System.Threading;
 using EricksonLopez.Events.Bus.Configuration;
 using EricksonLopez.Events.Bus.Middleware;
 using EricksonLopez.Events.Bus.Registry;
 using EricksonLopez.Events.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+
+namespace EricksonLopez.Events.Bus.Extensions;
 
 /// <summary>
 /// Provides extension methods for registering <see cref="IEventBus"/> and related eventing services in an <see cref="IServiceCollection"/>.
@@ -22,20 +23,16 @@ public static class EventBusServiceCollectionExtensions
     /// <summary>
     /// Registers core event bus services into the specified service collection.
     /// </summary>
+    /// <remarks>
+    /// Uses <c>TryAdd*</c> registrations so repeated calls are safe: <see cref="EventBusOptions"/> and
+    /// <see cref="IHandlerRegistry"/> are registered as singletons, while <see cref="IEventBus"/> and
+    /// <see cref="IEventPublisher"/> are registered as scoped services.
+    /// </remarks>
     /// <param name="services">The <see cref="IServiceCollection"/> to configure.</param>
     /// <param name="configure">An optional delegate to configure <see cref="EventBusOptions"/>.</param>
     /// <returns>The configured <see cref="IServiceCollection"/> instance.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/></exception>
-    /// <remarks>
-    /// <para>
-    /// This method registers the following services:
-    /// <list type="bullet">
-    /// <item><see cref="IHandlerRegistry"/> as a singleton, populated from registered <see cref="HandlerRegistrationToken"/> instances.</item>
-    /// <item><see cref="IEventBus"/> as scoped (resolved once per DI scope, typically per HTTP request).</item>
-    /// <item><see cref="IEventPublisher"/> as scoped, delegating to the same <see cref="IEventBus"/> instance.</item>
-    /// </list>
-    /// </para>
-    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The configured <see cref="EventBusOptions"/> fails validation.</exception>
     public static IServiceCollection AddEventBus(
         this IServiceCollection services,
         Action<EventBusOptions>? configure = null)
@@ -51,13 +48,125 @@ public static class EventBusServiceCollectionExtensions
         {
             var registry = new HandlerRegistry();
             var tokens = sp.GetServices<HandlerRegistrationToken>();
+
+            var concreteRegistrations = new HashSet<Type>();
+            var serviceRegistrationsByInterface = new Dictionary<Type, List<ServiceDescriptor>>();
+            foreach (var sd in services)
+            {
+                concreteRegistrations.Add(sd.ServiceType);
+                if (!serviceRegistrationsByInterface.TryGetValue(sd.ServiceType, out var list))
+                {
+                    list = new List<ServiceDescriptor>();
+                    serviceRegistrationsByInterface[sd.ServiceType] = list;
+                }
+                list.Add(sd);
+            }
+
+            var registeredHandlerTypesByService = new Dictionary<Type, HashSet<Type>>();
+            var handlerOrdinalByService = new Dictionary<Type, int>();
+
             foreach (var token in tokens)
             {
-                registry.Register(token.EventType, token.Descriptor);
+                if (!registeredHandlerTypesByService.TryGetValue(token.Descriptor.ServiceType, out var handlerSet))
+                {
+                    handlerSet = new HashSet<Type>();
+                    registeredHandlerTypesByService[token.Descriptor.ServiceType] = handlerSet;
+                }
+                handlerSet.Add(token.Descriptor.HandlerType);
             }
+
+            foreach (var token in tokens)
+            {
+                var descriptor = token.Descriptor;
+                handlerOrdinalByService.TryGetValue(descriptor.ServiceType, out int currentOrdinal);
+                handlerOrdinalByService[descriptor.ServiceType] = currentOrdinal + 1;
+
+                if (serviceRegistrationsByInterface.TryGetValue(descriptor.ServiceType, out var interfaceDescriptors))
+                {
+                    if (!concreteRegistrations.Contains(descriptor.HandlerType))
+                    {
+                        for (int i = 0; i < interfaceDescriptors.Count; i++)
+                        {
+                            if (interfaceDescriptors[i].ImplementationType == descriptor.HandlerType)
+                            {
+                                descriptor.AllowDirectActivation = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    var knownHandlers = registeredHandlerTypesByService[descriptor.ServiceType];
+                    bool hasDecorator = false;
+                    for (int i = 0; i < interfaceDescriptors.Count; i++)
+                    {
+                        var sd = interfaceDescriptors[i];
+                        if (sd.ImplementationFactory is not null)
+                        {
+                            if (sd.ImplementationFactory.Target is not IPassThroughHandlerFactoryMarker)
+                            {
+                                hasDecorator = true;
+                                break;
+                            }
+                        }
+                        else if (sd.ImplementationInstance is not null)
+                        {
+                            if (!knownHandlers.Contains(sd.ImplementationInstance.GetType()))
+                            {
+                                hasDecorator = true;
+                                break;
+                            }
+                        }
+                        else if (sd.ImplementationType is not null && !knownHandlers.Contains(sd.ImplementationType))
+                        {
+                            hasDecorator = true;
+                            break;
+                        }
+                    }
+
+                    if (hasDecorator && currentOrdinal < interfaceDescriptors.Count)
+                    {
+                        descriptor.DecoratedServiceIndex = currentOrdinal;
+                    }
+                }
+
+                registry.Register(token.EventType, descriptor);
+            }
+
             return registry;
         });
-        services.TryAddScoped<IEventBus, EventBus>();
+
+        services.TryAddSingleton<MiddlewareRegistrationProbe>(_ =>
+        {
+            bool anyMiddleware = false;
+            foreach (var sd in services)
+            {
+                if (sd.ServiceType == typeof(IEventMiddleware))
+                {
+                    anyMiddleware = true;
+                    break;
+                }
+            }
+
+            return new MiddlewareRegistrationProbe(anyMiddleware);
+        });
+
+        services.TryAddScoped<IEventBus>(sp =>
+        {
+            var registry = sp.GetRequiredService<IHandlerRegistry>();
+            var resolvedOptions = sp.GetRequiredService<EventBusOptions>();
+            var probe = sp.GetRequiredService<MiddlewareRegistrationProbe>();
+            var logger = sp.GetService<ILogger<EventBus>>();
+
+            Func<IReadOnlyList<IEventMiddleware>>? middlewareFactory = probe.HasMiddlewares
+                ? () =>
+                {
+                    var items = sp.GetServices<IEventMiddleware>();
+                    return items is IReadOnlyList<IEventMiddleware> list ? list : new List<IEventMiddleware>(items);
+                }
+            : null;
+
+            return EventBus.CreateFromContainer(registry, sp, resolvedOptions, middlewareFactory, logger);
+        });
         services.TryAddScoped<IEventPublisher>(sp => sp.GetRequiredService<IEventBus>());
 
         return services;
@@ -69,9 +178,9 @@ public static class EventBusServiceCollectionExtensions
     /// <typeparam name="TEvent">The type of event to handle.</typeparam>
     /// <typeparam name="THandler">The type of the event handler implementation.</typeparam>
     /// <param name="services">The <see cref="IServiceCollection"/> to configure.</param>
-    /// <param name="lifetime">The service lifetime for the handler. The default is <see cref="ServiceLifetime.Scoped"/>.</param>
+    /// <param name="lifetime">The service lifetime for the handler. The default value is <see cref="ServiceLifetime.Scoped"/>.</param>
     /// <returns>The configured <see cref="IServiceCollection"/> instance.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/>.</exception>
     public static IServiceCollection AddEventHandler<TEvent, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>(
         this IServiceCollection services,
         ServiceLifetime lifetime = ServiceLifetime.Scoped)
@@ -80,10 +189,9 @@ public static class EventBusServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.Add(new ServiceDescriptor(typeof(THandler), typeof(THandler), lifetime));
-        services.Add(new ServiceDescriptor(typeof(IEventHandler<TEvent>), sp => sp.GetRequiredService<THandler>(), lifetime));
+        services.TryAdd(new ServiceDescriptor(typeof(THandler), typeof(THandler), lifetime));
+        services.Add(new ServiceDescriptor(typeof(IEventHandler<TEvent>), PassThroughHandlerFactory<THandler>.Instance.Resolve, lifetime));
 
-        // Register static dispatch delegate into HandlerRegistry without reflection in hot path
         HandlerInvoker<TEvent> typedInvoker = static (handlerInstance, eventInstance, ct) =>
             ((IEventHandler<TEvent>)handlerInstance).HandleAsync(eventInstance, ct);
 
@@ -92,9 +200,11 @@ public static class EventBusServiceCollectionExtensions
             typeof(IEventHandler<TEvent>),
             static (handlerInstance, eventInstance, ct) =>
                 ((IEventHandler<TEvent>)handlerInstance).HandleAsync((TEvent)eventInstance, ct),
-            typedInvoker);
+            typedInvoker)
+        {
+            ServiceEnumerableResolver = static sp => sp.GetServices<IEventHandler<TEvent>>()
+        };
 
-        // Use post-configuration to populate singleton registry
         services.AddSingleton(new HandlerRegistrationToken(typeof(TEvent), descriptor));
 
         return services;
@@ -106,9 +216,9 @@ public static class EventBusServiceCollectionExtensions
     /// <typeparam name="TEvent">The type of event contained in the envelope to handle.</typeparam>
     /// <typeparam name="THandler">The type of the envelope event handler implementation.</typeparam>
     /// <param name="services">The <see cref="IServiceCollection"/> to configure.</param>
-    /// <param name="lifetime">The service lifetime for the handler. The default is <see cref="ServiceLifetime.Scoped"/>.</param>
+    /// <param name="lifetime">The service lifetime for the handler. The default value is <see cref="ServiceLifetime.Scoped"/>.</param>
     /// <returns>The configured <see cref="IServiceCollection"/> instance.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/>.</exception>
     public static IServiceCollection AddEnvelopeEventHandler<TEvent, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>(
         this IServiceCollection services,
         ServiceLifetime lifetime = ServiceLifetime.Scoped)
@@ -117,20 +227,12 @@ public static class EventBusServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.Add(new ServiceDescriptor(typeof(THandler), typeof(THandler), lifetime));
-        services.Add(new ServiceDescriptor(typeof(IEnvelopeEventHandler<TEvent>), sp => sp.GetRequiredService<THandler>(), lifetime));
+        services.TryAdd(new ServiceDescriptor(typeof(THandler), typeof(THandler), lifetime));
+        services.Add(new ServiceDescriptor(typeof(IEnvelopeEventHandler<TEvent>), PassThroughHandlerFactory<THandler>.Instance.Resolve, lifetime));
 
         HandlerInvoker<TEvent> typedInvoker = static (handlerInstance, eventInstance, ct) =>
         {
-            var envelope = Context.EventContext.Current as Envelopes.IEventEnvelope<TEvent>
-                ?? new Envelopes.EventEnvelope<TEvent>(
-                    eventInstance.Id,
-                    default,
-                    default,
-                    eventInstance.OccurredAt,
-                    eventInstance,
-                    Context.EventContext.Metadata);
-
+            var envelope = ResolveOrCreateEnvelope(eventInstance);
             return ((IEnvelopeEventHandler<TEvent>)handlerInstance).HandleAsync(envelope, ct);
         };
 
@@ -140,18 +242,13 @@ public static class EventBusServiceCollectionExtensions
             static (handlerInstance, eventInstance, ct) =>
             {
                 var typedEvent = (TEvent)eventInstance;
-                var envelope = Context.EventContext.Current as Envelopes.IEventEnvelope<TEvent>
-                    ?? new Envelopes.EventEnvelope<TEvent>(
-                        typedEvent.Id,
-                        default,
-                        default,
-                        typedEvent.OccurredAt,
-                        typedEvent,
-                        Context.EventContext.Metadata);
-
+                var envelope = ResolveOrCreateEnvelope(typedEvent);
                 return ((IEnvelopeEventHandler<TEvent>)handlerInstance).HandleAsync(envelope, ct);
             },
-            typedInvoker);
+            typedInvoker)
+        {
+            ServiceEnumerableResolver = static sp => sp.GetServices<IEnvelopeEventHandler<TEvent>>()
+        };
 
         services.AddSingleton(new HandlerRegistrationToken(typeof(TEvent), descriptor));
 
@@ -164,68 +261,132 @@ public static class EventBusServiceCollectionExtensions
     /// <typeparam name="TMiddleware">The type of the event middleware implementation.</typeparam>
     /// <param name="services">The <see cref="IServiceCollection"/> to configure.</param>
     /// <param name="lifetime">
-    /// The service lifetime for the middleware. The default is <see cref="ServiceLifetime.Transient"/>.
+    /// The service lifetime for the middleware. The default value is <see cref="ServiceLifetime.Transient"/>.
     /// </param>
     /// <returns>The configured <see cref="IServiceCollection"/> instance.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// <paramref name="lifetime"/> is <see cref="ServiceLifetime.Singleton"/> and <typeparamref name="TMiddleware"/>
-    /// is not annotated with <c>[ThreadSafe]</c> or contains mutable fields — Singleton middlewares are shared
-    /// across all concurrent requests and must be fully thread-safe.
+    /// contains writable instance fields or non-thread-safe mutable collection fields.
     /// </exception>
-    /// <remarks>
-    /// <para>
-    /// EVT-HIGH-004: Singleton lifetime for stateful middlewares is dangerous because the middleware instance
-    /// is shared across all concurrent handlers. For example, <see cref="CausationDepthLimitMiddleware"/>
-    /// uses <see cref="System.Threading.AsyncLocal{T}"/> and is safe as Singleton; however, any middleware
-    /// with mutable instance fields that is not thread-safe must use <see cref="ServiceLifetime.Transient"/>
-    /// or <see cref="ServiceLifetime.Scoped"/>.
-    /// </para>
-    /// <para>
-    /// Use <see cref="ServiceLifetime.Transient"/> (default) for stateful middlewares.
-    /// Use <see cref="ServiceLifetime.Singleton"/> only for stateless or <see cref="System.Threading.AsyncLocal{T}"/>-based middlewares.
-    /// </para>
-    /// </remarks>
-    public static IServiceCollection AddEventMiddleware<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.NonPublicFields)] TMiddleware>(
+    public static IServiceCollection AddEventMiddleware<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TMiddleware>(
         this IServiceCollection services,
         ServiceLifetime lifetime = ServiceLifetime.Transient)
         where TMiddleware : class, IEventMiddleware
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        // EVT-HIGH-004 FIX: Warn (via exception) on Singleton middleware registration.
-        // Singleton middlewares are shared across concurrent requests. If a middleware has
-        // mutable instance state (non-AsyncLocal fields), it will cause data races.
-        // We validate that the Singleton path is used consciously by checking for common
-        // dangerous patterns: writable instance fields that are not AsyncLocal<T>.
         if (lifetime == ServiceLifetime.Singleton)
         {
-            var type = typeof(TMiddleware);
-            foreach (var field in type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public))
-            {
-                // AsyncLocal<T> fields are safe (per-async-context) even as Singleton.
-                if (field.IsInitOnly || IsAsyncLocalField(field))
-                {
-                    continue;
-                }
-
-                throw new InvalidOperationException(
-                    $"Middleware '{type.FullName}' cannot be registered as Singleton because it contains " +
-                    $"mutable instance field '{field.Name}' of type '{field.FieldType.Name}'. " +
-                    $"Singleton middlewares are shared across all concurrent event dispatches and must be fully thread-safe. " +
-                    $"Either use ServiceLifetime.Transient (default), ServiceLifetime.Scoped, " +
-                    $"or make the field readonly/AsyncLocal<T>.");
-            }
+            ValidateSingletonMiddlewareSafety(typeof(TMiddleware));
         }
 
         services.Add(new ServiceDescriptor(typeof(IEventMiddleware), typeof(TMiddleware), lifetime));
         return services;
     }
 
-    private static bool IsAsyncLocalField(System.Reflection.FieldInfo field)
+    private static Envelopes.IEventEnvelope<TEvent> ResolveOrCreateEnvelope<TEvent>(TEvent eventInstance)
+        where TEvent : IEvent
+    {
+        if (Context.EventContext.Current is Envelopes.IEventEnvelope<TEvent> matchingEnvelope)
+        {
+            return matchingEnvelope;
+        }
+
+        if (Context.EventContext.Current is { } activeEnvelope)
+        {
+            return new Envelopes.EventEnvelope<TEvent>(
+                activeEnvelope.Id,
+                activeEnvelope.Type,
+                activeEnvelope.Version,
+                activeEnvelope.OccurredAt,
+                eventInstance,
+                activeEnvelope.Metadata);
+        }
+
+        return Envelopes.EventEnvelope.Create(eventInstance, Context.EventContext.Metadata);
+    }
+
+    private static void ValidateSingletonMiddlewareSafety(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] Type middlewareType)
+    {
+        for (var currentType = middlewareType;
+             currentType is not null && currentType != typeof(object);
+             currentType = currentType.BaseType)
+        {
+            foreach (var field in currentType.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly))
+            {
+                if (IsAsyncLocalField(field))
+                {
+                    continue;
+                }
+
+                if (!field.IsInitOnly)
+                {
+                    throw new InvalidOperationException(
+                        $"Middleware '{middlewareType.FullName}' cannot be registered as Singleton because it contains " +
+                        $"mutable instance field '{field.Name}' of type '{field.FieldType.Name}' (declared on '{currentType.Name}'). " +
+                        "Singleton middlewares are shared across all concurrent event dispatches and must be fully thread-safe. " +
+                        "Either use ServiceLifetime.Transient (default), ServiceLifetime.Scoped, " +
+                        "or make the field readonly/AsyncLocal<T>.");
+                }
+
+                if (IsKnownNonThreadSafeMutableType(field.FieldType))
+                {
+                    throw new InvalidOperationException(
+                        $"Middleware '{middlewareType.FullName}' cannot be registered as Singleton because readonly field '{field.Name}' " +
+                        $"holds a non-thread-safe mutable collection or buffer of type '{field.FieldType.Name}'. " +
+                        "Use ConcurrentDictionary, ImmutableCollections, AsyncLocal<T>, or ServiceLifetime.Transient/Scoped.");
+                }
+            }
+        }
+    }
+
+    private static bool IsAsyncLocalField(FieldInfo field)
     {
         var fieldType = field.FieldType;
         return fieldType.IsGenericType &&
                fieldType.GetGenericTypeDefinition() == typeof(AsyncLocal<>);
     }
+
+    private static bool IsKnownNonThreadSafeMutableType(Type fieldType)
+    {
+        if (fieldType.IsArray || fieldType == typeof(StringBuilder))
+        {
+            return true;
+        }
+
+        if (!fieldType.IsGenericType)
+        {
+            return false;
+        }
+
+        var genericDef = fieldType.GetGenericTypeDefinition();
+        return genericDef == typeof(List<>) ||
+               genericDef == typeof(Dictionary<,>) ||
+               genericDef == typeof(HashSet<>) ||
+               genericDef == typeof(Queue<>) ||
+               genericDef == typeof(Stack<>) ||
+               genericDef == typeof(LinkedList<>) ||
+               genericDef == typeof(SortedDictionary<,>) ||
+               genericDef == typeof(SortedList<,>) ||
+               genericDef == typeof(SortedSet<>) ||
+               genericDef == typeof(IList<>) ||
+               genericDef == typeof(IDictionary<,>) ||
+               genericDef == typeof(ICollection<>) ||
+               genericDef == typeof(ISet<>);
+    }
+
+    private interface IPassThroughHandlerFactoryMarker;
+
+    private sealed class PassThroughHandlerFactory<THandler> : IPassThroughHandlerFactoryMarker
+        where THandler : notnull
+    {
+        public static readonly PassThroughHandlerFactory<THandler> Instance = new();
+        private readonly Type _handlerType = typeof(THandler);
+
+        public object Resolve(IServiceProvider sp) => sp.GetRequiredService(_handlerType);
+    }
+
+    private sealed record MiddlewareRegistrationProbe(bool HasMiddlewares);
 }

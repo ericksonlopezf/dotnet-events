@@ -84,42 +84,40 @@ namespace TestApp
 
 namespace EricksonLopez.Events.Generated;
 
-using System;
-using System.Collections.Generic;
-using EricksonLopez.Events.Identifiers;
-using EricksonLopez.Events.Registry;
-
 /// <summary>
-/// Compile-time generated event registry containing zero-reflection descriptors.
+/// Provides a compile-time generated event registry containing zero-reflection descriptors.
 /// </summary>
+[global::System.CodeDom.Compiler.GeneratedCode(""EricksonLopez.Events.Generators"", ""3.0.0"")]
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class GeneratedEventRegistry
 {
     /// <summary>
-    /// Creates an immutable <see cref=""IEventTypeRegistry""/> with all compile-time discovered event descriptors.
+    /// Creates an immutable <see cref=""global::EricksonLopez.Events.Registry.IEventTypeRegistry""/> with all compile-time discovered event descriptors.
     /// </summary>
-    public static IEventTypeRegistry CreateRegistry()
+    /// <returns>An immutable <see cref=""global::EricksonLopez.Events.Registry.IEventTypeRegistry""/> containing all discovered event descriptors.</returns>
+    public static global::EricksonLopez.Events.Registry.IEventTypeRegistry CreateRegistry()
     {
-        var descriptors = new List<EventTypeDescriptor>(3);
+        var descriptors = new global::System.Collections.Generic.List<global::EricksonLopez.Events.Registry.EventTypeDescriptor>(3);
 
-        descriptors.Add(new EventTypeDescriptor(
+        descriptors.Add(new global::EricksonLopez.Events.Registry.EventTypeDescriptor(
             typeof(global::TestApp.AnnotatedOnlyClass),
-            new EventType(""test.annotated-only""),
-            new EventVersion(1u),
+            new global::EricksonLopez.Events.Identifiers.EventType(""test.annotated-only""),
+            new global::EricksonLopez.Events.Identifiers.EventVersion(1u),
             null));
 
-        descriptors.Add(new EventTypeDescriptor(
+        descriptors.Add(new global::EricksonLopez.Events.Registry.EventTypeDescriptor(
             typeof(global::TestApp.PlainDiscoveredEvent),
-            new EventType(""PlainDiscoveredEvent""),
-            new EventVersion(1u),
+            new global::EricksonLopez.Events.Identifiers.EventType(""PlainDiscoveredEvent""),
+            new global::EricksonLopez.Events.Identifiers.EventVersion(1u),
             null));
 
-        descriptors.Add(new EventTypeDescriptor(
+        descriptors.Add(new global::EricksonLopez.Events.Registry.EventTypeDescriptor(
             typeof(global::TestApp.TestOrderPlaced),
-            new EventType(""test.order-placed""),
-            new EventVersion(2u),
+            new global::EricksonLopez.Events.Identifiers.EventType(""test.order-placed""),
+            new global::EricksonLopez.Events.Identifiers.EventVersion(2u),
             ""test-service""));
 
-        return new EventTypeRegistry(descriptors);
+        return new global::EricksonLopez.Events.Registry.EventTypeRegistry(descriptors);
     }
 }";
 
@@ -236,11 +234,11 @@ namespace CustomAttrApp
         var generatedSource = runResult.GeneratedTrees[0].ToString();
 
         generatedSource.Should().Contain("\"custom.nosuffix\"");
-        generatedSource.Should().Contain("new EventVersion(7u)");
+        generatedSource.Should().Contain("new global::EricksonLopez.Events.Identifiers.EventVersion(7u)");
         generatedSource.Should().Contain("\"nosuffix-source\"");
 
         generatedSource.Should().Contain("\"EmptyArgsEvent\"");
-        generatedSource.Should().Contain("new EventVersion(1u)");
+        generatedSource.Should().Contain("new global::EricksonLopez.Events.Identifiers.EventVersion(1u)");
     }
 
     [Fact]
@@ -264,8 +262,8 @@ public sealed record ZeroVersionEvent(EventId Id, DateTimeOffset OccurredAt) : I
         var generatedSource = runResult.GeneratedTrees[0].ToString();
 
         generatedSource.Should().Contain("\"zero.version\"");
-        generatedSource.Should().Contain("new EventVersion(1u)");
-        generatedSource.Should().NotContain("new EventVersion(0u)");
+        generatedSource.Should().Contain("new global::EricksonLopez.Events.Identifiers.EventVersion(1u)");
+        generatedSource.Should().NotContain("new global::EricksonLopez.Events.Identifiers.EventVersion(0u)");
     }
 
     [Fact]
@@ -306,19 +304,19 @@ public sealed class EventFour { }
         var generatedSource = runResult.GeneratedTrees[0].ToString();
 
         generatedSource.Should().Contain("\"fallback.one\"");
-        generatedSource.Should().Contain("new EventVersion(3u)");
+        generatedSource.Should().Contain("new global::EricksonLopez.Events.Identifiers.EventVersion(3u)");
         generatedSource.Should().Contain("\"src-1\"");
 
         generatedSource.Should().Contain("\"fallback.two\"");
-        generatedSource.Should().Contain("new EventVersion(4u)");
+        generatedSource.Should().Contain("new global::EricksonLopez.Events.Identifiers.EventVersion(4u)");
         generatedSource.Should().Contain("\"src-2\"");
 
         generatedSource.Should().Contain("\"fallback.three\"");
-        generatedSource.Should().Contain("new EventVersion(5u)");
+        generatedSource.Should().Contain("new global::EricksonLopez.Events.Identifiers.EventVersion(5u)");
         generatedSource.Should().Contain("\"src-3\"");
 
         generatedSource.Should().Contain("\"fallback.four\"");
-        generatedSource.Should().Contain("new EventVersion(6u)");
+        generatedSource.Should().Contain("new global::EricksonLopez.Events.Identifiers.EventVersion(6u)");
         generatedSource.Should().Contain("\"src-4\"");
     }
 
@@ -354,8 +352,8 @@ public sealed class InvalidVersionStringEvent { }
         var generatedSource = runResult.GeneratedTrees[0].ToString();
 
         generatedSource.Should().Contain("\"fallback.zero\"");
-        generatedSource.Should().Contain("new EventVersion(1u)");
-        generatedSource.Should().NotContain("new EventVersion(0u)");
+        generatedSource.Should().Contain("new global::EricksonLopez.Events.Identifiers.EventVersion(1u)");
+        generatedSource.Should().NotContain("new global::EricksonLopez.Events.Identifiers.EventVersion(0u)");
     }
 
     [Fact]
@@ -509,7 +507,7 @@ public sealed record NullArgsEvent(EventId Id, DateTimeOffset OccurredAt) : IDom
         var generatedSource = runResult.GeneratedTrees[0].ToString();
 
         generatedSource.Should().Contain("\"NullArgsEvent\"");
-        generatedSource.Should().Contain("new EventVersion(1u)");
+        generatedSource.Should().Contain("new global::EricksonLopez.Events.Identifiers.EventVersion(1u)");
     }
 
     [Fact]
@@ -581,8 +579,8 @@ namespace MultiApp
         extensionsTree.Should().NotBeNull();
 
         var source = extensionsTree!.ToString();
-        source.Should().Contain("typeof(IEventHandler<global::MultiApp.EventA>)");
-        source.Should().Contain("typeof(IEventHandler<global::MultiApp.EventB>)");
+        source.Should().Contain("typeof(global::EricksonLopez.Events.Contracts.IEventHandler<global::MultiApp.EventA>)");
+        source.Should().Contain("typeof(global::EricksonLopez.Events.Contracts.IEventHandler<global::MultiApp.EventB>)");
         source.Should().Contain("typeof(global::MultiApp.DualHandler)");
         source.Should().NotContain("AbstractHandler");
         source.Should().NotContain("IHandlerInterface");
@@ -658,44 +656,49 @@ namespace HandlerApp
 
 namespace Microsoft.Extensions.DependencyInjection;
 
-using System;
-using EricksonLopez.Events.Contracts;
-using Microsoft.Extensions.DependencyInjection;
+using global::Microsoft.Extensions.DependencyInjection;
+using global::Microsoft.Extensions.DependencyInjection.Extensions;
 
 /// <summary>
-/// Compile-time generated DI extension methods for discovered event handlers.
+/// Provides compile-time generated dependency injection extension methods for discovered event handlers.
 /// </summary>
+[global::System.CodeDom.Compiler.GeneratedCode(""EricksonLopez.Events.Generators"", ""3.0.0"")]
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class GeneratedEventServiceCollectionExtensions
 {
     /// <summary>
-    /// Automatically registers all compile-time discovered event handlers in the service collection.
+    /// Registers all compile-time discovered event handlers in the service collection.
     /// </summary>
-    /// <param name=""services"">The service collection.</param>
-    /// <param name=""lifetime"">The service lifetime (defaults to Transient).</param>
-    /// <returns>The service collection for chaining.</returns>
-    public static IServiceCollection AddGeneratedEventHandlers(
-        this IServiceCollection services,
-        ServiceLifetime lifetime = ServiceLifetime.Transient)
+    /// <param name=""services"">The service collection to register handlers in.</param>
+    /// <param name=""lifetime"">The service lifetime for registered handlers. The default value is <see cref=""global::Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped""/>.</param>
+    /// <returns>The same <paramref name=""services""/> instance so that multiple registration calls can be chained.</returns>
+    /// <exception cref=""global::System.ArgumentNullException""><paramref name=""services""/> is <see langword=""null""/>.</exception>
+    public static global::Microsoft.Extensions.DependencyInjection.IServiceCollection AddGeneratedEventHandlers(
+        this global::Microsoft.Extensions.DependencyInjection.IServiceCollection services,
+        global::Microsoft.Extensions.DependencyInjection.ServiceLifetime lifetime = global::Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped)
     {
-        ArgumentNullException.ThrowIfNull(services);
+        global::System.ArgumentNullException.ThrowIfNull(services);
 
-        services.Add(new ServiceDescriptor(
+        global::EricksonLopez.Events.Registry.StaticEventTypeRegistry.TryInitialize(
+            global::EricksonLopez.Events.Generated.GeneratedEventRegistry.CreateRegistry());
+
+        services.TryAdd(new global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor(
             typeof(global::HandlerApp.OrderPlacedHandler),
             typeof(global::HandlerApp.OrderPlacedHandler),
             lifetime));
 
-        services.Add(new ServiceDescriptor(
-            typeof(IEventHandler<global::HandlerApp.OrderPlaced>),
-            static sp => sp.GetRequiredService<global::HandlerApp.OrderPlacedHandler>(),
+        services.Add(new global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor(
+            typeof(global::EricksonLopez.Events.Contracts.IEventHandler<global::HandlerApp.OrderPlaced>),
+            static sp => global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::HandlerApp.OrderPlacedHandler>(sp),
             lifetime));
 
-        services.AddSingleton(new EricksonLopez.Events.Bus.Extensions.HandlerRegistrationToken(
+        services.AddSingleton(new global::EricksonLopez.Events.Bus.Extensions.HandlerRegistrationToken(
             typeof(global::HandlerApp.OrderPlaced),
-            new EricksonLopez.Events.Bus.Registry.HandlerDescriptor(
+            new global::EricksonLopez.Events.Bus.Registry.HandlerDescriptor(
                 typeof(global::HandlerApp.OrderPlacedHandler),
-                typeof(IEventHandler<global::HandlerApp.OrderPlaced>),
-                static (inst, evt, ct) => ((IEventHandler<global::HandlerApp.OrderPlaced>)inst).HandleAsync((global::HandlerApp.OrderPlaced)evt, ct),
-                new EricksonLopez.Events.Bus.Registry.HandlerInvoker<global::HandlerApp.OrderPlaced>(static (inst, evt, ct) => ((IEventHandler<global::HandlerApp.OrderPlaced>)inst).HandleAsync(evt, ct)))));
+                typeof(global::EricksonLopez.Events.Contracts.IEventHandler<global::HandlerApp.OrderPlaced>),
+                static (inst, evt, ct) => ((global::EricksonLopez.Events.Contracts.IEventHandler<global::HandlerApp.OrderPlaced>)inst).HandleAsync((global::HandlerApp.OrderPlaced)evt, ct),
+                new global::EricksonLopez.Events.Bus.Registry.HandlerInvoker<global::HandlerApp.OrderPlaced>(static (inst, evt, ct) => ((global::EricksonLopez.Events.Contracts.IEventHandler<global::HandlerApp.OrderPlaced>)inst).HandleAsync(evt, ct)))));
 
         return services;
     }
@@ -763,6 +766,261 @@ namespace SortApp
 
         posAlpha.Should().BeGreaterThan(0);
         posZeta.Should().BeGreaterThan(posAlpha);
+    }
+
+    [Fact]
+    public void Generator_OpenGenericEvents_ShouldBeExcluded()
+    {
+        var sourceCode = @"
+namespace GenericApp
+{
+    public sealed record PlainEvent(EventId Id, DateTimeOffset OccurredAt) : IEvent;
+    public sealed record OpenGenericEvent<T>(EventId Id, DateTimeOffset OccurredAt) : IEvent;
+}
+";
+
+        var compilation = RoslynTestBed.CreateCompilation(sourceCode, "GenericEventsCompilation");
+        var runResult = RoslynTestBed.RunGenerator(
+            new EventIncrementalGenerator(),
+            compilation,
+            out var outputCompilation,
+            out var diagnostics);
+
+        diagnostics.Should().BeEmpty();
+        var registryTree = runResult.GeneratedTrees.FirstOrDefault(t => t.FilePath.Contains("GeneratedEventRegistry"));
+        registryTree.Should().NotBeNull();
+
+        var source = registryTree!.ToString();
+        source.Should().Contain("PlainEvent");
+        source.Should().NotContain("OpenGenericEvent");
+    }
+
+    [Fact]
+    public void Generator_NonPublicHandlers_ShouldBeExcluded()
+    {
+        var sourceCode = @"
+namespace AccessibilityApp
+{
+    public sealed record OrderPlaced(EventId Id, DateTimeOffset OccurredAt) : IEvent;
+
+    public sealed class PublicHandler : IEventHandler<OrderPlaced>
+    {
+        public ValueTask HandleAsync(OrderPlaced evt, System.Threading.CancellationToken ct = default) => ValueTask.CompletedTask;
+    }
+
+    internal sealed class InternalHandler : IEventHandler<OrderPlaced>
+    {
+        public ValueTask HandleAsync(OrderPlaced evt, System.Threading.CancellationToken ct = default) => ValueTask.CompletedTask;
+    }
+}
+";
+
+        var compilation = RoslynTestBed.CreateCompilation(sourceCode, "AccessibilityCompilation");
+        var runResult = RoslynTestBed.RunGenerator(
+            new EventIncrementalGenerator(),
+            compilation,
+            out var outputCompilation,
+            out var diagnostics);
+
+        diagnostics.Should().BeEmpty();
+        var extensionsTree = runResult.GeneratedTrees.FirstOrDefault(t => t.FilePath.Contains("GeneratedEventServiceCollectionExtensions"));
+        extensionsTree.Should().NotBeNull();
+
+        var source = extensionsTree!.ToString();
+        source.Should().Contain("PublicHandler");
+        source.Should().NotContain("InternalHandler");
+    }
+
+    [Fact]
+    public void Generator_SpecialCharactersInAttributes_ShouldEscapeProperly()
+    {
+        var sourceCode = @"
+namespace EscapeApp
+{
+    [EventName(""Quote\""Escape\nNewline"")]
+    [EventSource(""C:\\path\\folder"")]
+    public sealed record EscapedEvent(EventId Id, DateTimeOffset OccurredAt) : IEvent;
+}
+";
+
+        var compilation = RoslynTestBed.CreateCompilation(sourceCode, "EscapeCompilation");
+        var runResult = RoslynTestBed.RunGenerator(
+            new EventIncrementalGenerator(),
+            compilation,
+            out var outputCompilation,
+            out var diagnostics);
+
+        diagnostics.Should().BeEmpty();
+        var registryTree = runResult.GeneratedTrees.FirstOrDefault(t => t.FilePath.Contains("GeneratedEventRegistry"));
+        registryTree.Should().NotBeNull();
+
+        var source = registryTree!.ToString();
+        source.Should().Contain("EscapedEvent");
+
+        // Verify that the generated code compiles cleanly without syntax errors
+        var newDiagnostics = outputCompilation.GetDiagnostics();
+        var errors = newDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Generator_ShouldExcludeEventsNestedInPrivateOrFileClasses_AndCompileCleanly()
+    {
+        var sourceCode = @"
+namespace NestedApp
+{
+    public sealed record ValidPublicEvent(EventId Id, DateTimeOffset OccurredAt) : IEvent;
+
+    internal class InternalContainer
+    {
+        public sealed record PublicEventInInternalClass(EventId Id, DateTimeOffset OccurredAt) : IEvent;
+    }
+
+    public class OuterClass
+    {
+        private class PrivateContainer
+        {
+            public sealed record PublicEventInPrivateClass(EventId Id, DateTimeOffset OccurredAt) : IEvent;
+        }
+    }
+
+    file class FileContainer
+    {
+        public sealed record PublicEventInFileClass(EventId Id, DateTimeOffset OccurredAt) : IEvent;
+    }
+}
+";
+
+        var compilation = RoslynTestBed.CreateCompilation(sourceCode, "NestedEventsCompilation");
+        var runResult = RoslynTestBed.RunGenerator(
+            new EventIncrementalGenerator(),
+            compilation,
+            out var outputCompilation,
+            out var diagnostics);
+
+        diagnostics.Should().BeEmpty();
+        var registryTree = runResult.GeneratedTrees.FirstOrDefault(t => t.FilePath.Contains("GeneratedEventRegistry"));
+        registryTree.Should().NotBeNull();
+
+        var source = registryTree!.ToString();
+        source.Should().Contain("ValidPublicEvent");
+        source.Should().NotContain("PublicEventInInternalClass");
+        source.Should().NotContain("PublicEventInPrivateClass");
+        source.Should().NotContain("PublicEventInFileClass");
+
+        var newDiagnostics = outputCompilation.GetDiagnostics();
+        var errors = newDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Generator_ShouldExcludeHandlersNestedInPrivateOrFileClasses_AndCompileCleanly()
+    {
+        var sourceCode = @"
+using System.Threading.Tasks;
+
+namespace NestedHandlerApp
+{
+    public sealed record OrderPlaced(EventId Id, DateTimeOffset OccurredAt) : IEvent;
+
+    public sealed class ValidPublicHandler : IEventHandler<OrderPlaced>
+    {
+        public ValueTask HandleAsync(OrderPlaced evt, System.Threading.CancellationToken ct = default) => ValueTask.CompletedTask;
+    }
+
+    internal class InternalContainer
+    {
+        public sealed class PublicHandlerInInternalClass : IEventHandler<OrderPlaced>
+        {
+            public ValueTask HandleAsync(OrderPlaced evt, System.Threading.CancellationToken ct = default) => ValueTask.CompletedTask;
+        }
+    }
+
+    public class OuterClass
+    {
+        private class PrivateContainer
+        {
+            public sealed class PublicHandlerInPrivateClass : IEventHandler<OrderPlaced>
+            {
+                public ValueTask HandleAsync(OrderPlaced evt, System.Threading.CancellationToken ct = default) => ValueTask.CompletedTask;
+            }
+        }
+    }
+
+    file class FileContainer
+    {
+        public sealed class PublicHandlerInFileClass : IEventHandler<OrderPlaced>
+        {
+            public ValueTask HandleAsync(OrderPlaced evt, System.Threading.CancellationToken ct = default) => ValueTask.CompletedTask;
+        }
+    }
+}
+";
+
+        var compilation = RoslynTestBed.CreateCompilation(sourceCode, "NestedHandlersCompilation");
+        var runResult = RoslynTestBed.RunGenerator(
+            new EventIncrementalGenerator(),
+            compilation,
+            out var outputCompilation,
+            out var diagnostics);
+
+        diagnostics.Should().BeEmpty();
+        var extensionsTree = runResult.GeneratedTrees.FirstOrDefault(t => t.FilePath.Contains("GeneratedEventServiceCollectionExtensions"));
+        extensionsTree.Should().NotBeNull();
+
+        var source = extensionsTree!.ToString();
+        source.Should().Contain("ValidPublicHandler");
+        source.Should().NotContain("PublicHandlerInInternalClass");
+        source.Should().NotContain("PublicHandlerInPrivateClass");
+        source.Should().NotContain("PublicHandlerInFileClass");
+
+        var newDiagnostics = outputCompilation.GetDiagnostics();
+        var errors = newDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Generator_WhenUnrelatedSourceEdited_ReportsIncrementalStepRunReasonCached()
+    {
+        const string eventSource = """
+        namespace CacheApp;
+        public sealed record CachedOrderEvent(EventId Id, DateTimeOffset OccurredAt) : IDomainEvent;
+        public sealed class CachedOrderHandler : IEventHandler<CachedOrderEvent>
+        {
+            public System.Threading.Tasks.ValueTask HandleAsync(CachedOrderEvent eventInstance, System.Threading.CancellationToken cancellationToken = default)
+                => System.Threading.Tasks.ValueTask.CompletedTask;
+        }
+        """;
+
+        var tree1 = CSharpSyntaxTree.ParseText(EnsureUsings(eventSource), path: "Events.cs");
+        var helperTree1 = CSharpSyntaxTree.ParseText("namespace CacheApp; public sealed class Helper { public int Value => 1; }", path: "Helper.cs");
+
+        var compilation1 = RoslynTestBed.CreateCompilation(new[] { tree1, helperTree1 }, "IncrementalCacheTest");
+
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            generators: new ISourceGenerator[] { new EventIncrementalGenerator().AsSourceGenerator() },
+            driverOptions: new GeneratorDriverOptions(
+                disabledOutputs: IncrementalGeneratorOutputKind.None,
+                trackIncrementalGeneratorSteps: true));
+
+        driver = driver.RunGenerators(compilation1);
+        var result1 = driver.GetRunResult().Results.Single();
+        result1.GeneratedSources.Should().HaveCount(2);
+
+        // Modify only the unrelated helper file; event and handler models must remain Cached on pass 2.
+        var helperTree2 = CSharpSyntaxTree.ParseText("namespace CacheApp; public sealed class Helper { public int Value => 2; }", path: "Helper.cs");
+        var compilation2 = compilation1.ReplaceSyntaxTree(helperTree1, helperTree2);
+
+        driver = driver.RunGenerators(compilation2);
+        var result2 = driver.GetRunResult().Results.Single();
+
+        result2.TrackedOutputSteps
+            .SelectMany(kvp => kvp.Value)
+            .SelectMany(step => step.Outputs)
+            .Should()
+            .NotBeEmpty()
+            .And
+            .OnlyContain(output => output.Reason == IncrementalStepRunReason.Cached);
     }
 }
 

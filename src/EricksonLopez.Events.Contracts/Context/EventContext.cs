@@ -27,19 +27,22 @@ public static class EventContext
     public static EventMetadata? Metadata => s_current.Value?.Metadata;
 
     /// <summary>
-    /// Gets the tenant identifier of the current event, or <see langword="null"/>.
+    /// Gets the non-empty tenant identifier of the current event, or <see langword="null"/> when no envelope is active or the tenant identifier is empty.
     /// </summary>
-    public static TenantId? TenantId => s_current.Value?.Metadata.TenantId;
+    public static TenantId? TenantId =>
+        s_current.Value?.Metadata is { TenantId: { IsEmpty: false } tenantId } ? tenantId : null;
 
     /// <summary>
-    /// Gets the correlation identifier of the current event, or <see langword="null"/>.
+    /// Gets the non-empty correlation identifier of the current event, or <see langword="null"/> when no envelope is active or the correlation identifier is empty.
     /// </summary>
-    public static CorrelationId? CorrelationId => s_current.Value?.Metadata.CorrelationId;
+    public static CorrelationId? CorrelationId =>
+        s_current.Value?.Metadata is { CorrelationId: { IsEmpty: false } correlationId } ? correlationId : null;
 
     /// <summary>
-    /// Gets the causation identifier of the current event, or <see langword="null"/>.
+    /// Gets the non-empty causation identifier of the current event, or <see langword="null"/> when no envelope is active or the causation identifier is empty.
     /// </summary>
-    public static CausationId? CausationId => s_current.Value?.Metadata.CausationId;
+    public static CausationId? CausationId =>
+        s_current.Value?.Metadata is { CausationId: { IsEmpty: false } causationId } ? causationId : null;
 
     /// <summary>
     /// Gets the ambient event execution tracker, or <see langword="null"/> if no tracker is active.
@@ -49,14 +52,53 @@ public static class EventContext
     /// <summary>
     /// Determines whether the specified handler has already completed processing for the given event ID.
     /// </summary>
-    public static bool IsHandlerCompleted(EventId eventId, Type handlerType) =>
-        s_tracker.Value?.IsCompleted(eventId, handlerType) ?? false;
+    /// <remarks>
+    /// Events with an empty <see cref="EventId"/> (<see cref="EventId.Empty"/>) always return <see langword="false"/>
+    /// and are never deduplicated across instances.
+    /// </remarks>
+    /// <param name="eventId">The unique event identifier.</param>
+    /// <param name="handlerType">The type of the event handler.</param>
+    /// <returns><see langword="true"/> if <paramref name="eventId"/> is non-empty and the handler has completed processing; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="handlerType"/> is <see langword="null"/>.</exception>
+    public static bool IsHandlerCompleted(EventId eventId, Type handlerType)
+    {
+        ArgumentNullException.ThrowIfNull(handlerType);
+        if (eventId.IsEmpty)
+        {
+            return false;
+        }
+
+        return s_tracker.Value?.IsCompleted(eventId, handlerType) ?? false;
+    }
 
     /// <summary>
     /// Marks the specified handler as completed processing for the given event ID.
     /// </summary>
-    public static void MarkHandlerCompleted(EventId eventId, Type handlerType) =>
+    /// <remarks>
+    /// Events with an empty <see cref="EventId"/> (<see cref="EventId.Empty"/>) are ignored to prevent cross-instance poisoning.
+    /// </remarks>
+    /// <param name="eventId">The unique event identifier.</param>
+    /// <param name="handlerType">The type of the event handler.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="handlerType"/> is <see langword="null"/>.</exception>
+    public static void MarkHandlerCompleted(EventId eventId, Type handlerType)
+    {
+        ArgumentNullException.ThrowIfNull(handlerType);
+        if (eventId.IsEmpty)
+        {
+            return;
+        }
+
         s_tracker.Value?.MarkCompleted(eventId, handlerType);
+    }
+
+    /// <summary>
+    /// Clears any ambient event envelope and execution tracker attached to the current asynchronous execution flow.
+    /// </summary>
+    public static void Clear()
+    {
+        s_current.Value = null;
+        s_tracker.Value = null;
+    }
 
     /// <summary>
     /// Sets the current event execution tracker within an ambient asynchronous scope.
@@ -67,7 +109,7 @@ public static class EventContext
     {
         var previous = s_tracker.Value;
         s_tracker.Value = tracker;
-        return new TrackerScope(previous);
+        return new TrackerScope(previous, tracker);
     }
 
     /// <summary>
@@ -79,33 +121,33 @@ public static class EventContext
     {
         var previous = s_current.Value;
         s_current.Value = envelope;
-        return new Scope(previous);
+        return new Scope(previous, envelope);
     }
 
-    private sealed class Scope(IEventEnvelope? previous) : IDisposable
+    private sealed class Scope(IEventEnvelope? previous, IEventEnvelope? current) : IDisposable
     {
-        private bool _disposed;
+        private int _disposed;
 
         public void Dispose()
         {
-            if (!_disposed)
+            if (Interlocked.Exchange(ref _disposed, 1) == 0 &&
+                ReferenceEquals(s_current.Value, current))
             {
                 s_current.Value = previous;
-                _disposed = true;
             }
         }
     }
 
-    private sealed class TrackerScope(IEventExecutionTracker? previous) : IDisposable
+    private sealed class TrackerScope(IEventExecutionTracker? previous, IEventExecutionTracker? current) : IDisposable
     {
-        private bool _disposed;
+        private int _disposed;
 
         public void Dispose()
         {
-            if (!_disposed)
+            if (Interlocked.Exchange(ref _disposed, 1) == 0 &&
+                ReferenceEquals(s_tracker.Value, current))
             {
                 s_tracker.Value = previous;
-                _disposed = true;
             }
         }
     }

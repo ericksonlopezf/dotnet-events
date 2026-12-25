@@ -1,20 +1,20 @@
 # EricksonLopez.Events
 
-Ultra-fast, zero-allocation, enterprise-grade Event-Driven Architecture (EDA) ecosystem for modern .NET.
+Zero-allocation Event-Driven Architecture (EDA) libraries for .NET 10.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/ericksonlopezf/dotnet-events/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/ericksonlopezf/dotnet-events/actions)
 [![Coverage](https://img.shields.io/codecov/c/github/ericksonlopezf/dotnet-events?style=for-the-badge&logo=codecov&logoColor=white)](https://codecov.io/gh/ericksonlopezf/dotnet-events)
 [![Quality Gate](https://img.shields.io/sonar/quality_gate/ericksonlopezf_dotnet-events?server=https%3A%2F%2Fsonarcloud.io&style=for-the-badge&logo=sonarcloud&logoColor=white)](https://sonarcloud.io/summary/new_code?id=ericksonlopezf_dotnet-events)
-[![Mutation Score](https://img.shields.io/badge/Mutation_Score-100%25-brightgreen?style=for-the-badge&logo=stryker&logoColor=white)](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/mutation-score.md)
+[![Mutation Gate](https://img.shields.io/badge/Stryker_Gate-%E2%89%A595%25-brightgreen?style=for-the-badge&logo=stryker&logoColor=white)](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/quality-gates.md)
 [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Events?style=for-the-badge&logo=nuget&logoColor=white&color=512BD4)](https://www.nuget.org/packages/EricksonLopez.Events)
 [![NuGet Downloads](https://img.shields.io/nuget/dt/EricksonLopez.Events?style=for-the-badge&logo=nuget&logoColor=white&color=004880)](https://www.nuget.org/packages/EricksonLopez.Events)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://github.com/ericksonlopezf/dotnet-events/blob/main/LICENSE)
-[![.NET](https://img.shields.io/badge/.NET_8_%7C_9_%7C_10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
+[![.NET](https://img.shields.io/badge/.NET_10_LTS-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
 [![NativeAOT](https://img.shields.io/badge/NativeAOT-Compatible-brightgreen?style=for-the-badge)](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot)
 
 ---
 
-**EricksonLopez.Events** is an ultra-fast, zero-allocation, enterprise-grade **Event-Driven Architecture (EDA)** ecosystem for modern .NET (`.NET 8`, `.NET 9`, `.NET 10`). Engineered for mission-critical microservices and high-throughput modular monoliths, it provides zero-allocation in-process event dispatching, strongly typed event envelopes with ambient metadata, CNCF CloudEvents v1.0 compliance, monotonic GUID Version 7 event identity, compile-time Roslyn source generation, distributed W3C OpenTelemetry tracing, and 100% NativeAOT trimming safety.
+**EricksonLopez.Events** is a zero-allocation **Event-Driven Architecture (EDA)** library suite for `.NET 10 LTS` (with `.NET Standard 2.0` targets for Roslyn Analyzers and Source Generators). Built for microservices and modular monoliths, it provides in-process event dispatching, strongly typed event envelopes with ambient metadata, CNCF CloudEvents v1.0 mapping, monotonic GUID Version 7 event identity, compile-time Roslyn source generation, W3C OpenTelemetry tracing, and NativeAOT trimming compatibility.
 
 ---
 
@@ -24,7 +24,7 @@ Ultra-fast, zero-allocation, enterprise-grade Event-Driven Architecture (EDA) ec
 - [Key Features](#-key-features)
 - [Ecosystem](#-ecosystem)
 - [Documentation](#-documentation)
-  - [Interactive Showcase (Levels 00 to 10)](#-step-by-step-interactive-showcase-levels-00-to-10)
+  - [Step-by-Step Interactive Showcase (Levels 00 to 11)](#-step-by-step-interactive-showcase-levels-00-to-11)
   - [Technical Reference & Architecture Guides](#-technical-reference--architecture-guides)
 - [Installation](#-installation)
   - [1. Core Package (Required)](#1-core-package-required)
@@ -47,7 +47,7 @@ Ultra-fast, zero-allocation, enterprise-grade Event-Driven Architecture (EDA) ec
 - [Configuration & Integrations](#-configuration--integrations)
   - [Dependency Injection & Execution Modes](#dependency-injection--execution-modes)
   - [Pipeline Middlewares (IEventMiddleware)](#pipeline-middlewares-ieventmiddleware)
-  - [OpenTelemetry Tracing & Metrics](#opentelemetry-tracing--metrics)
+  - [OpenTelemetry Tracing, Metrics & W3C Propagation](#opentelemetry-tracing-metrics--w3c-propagation)
   - [System.Text.Json NativeAOT Serialization](#systemtextjson-nativeaot-serialization)
   - [Roslyn Diagnostic Analyzers](#roslyn-diagnostic-analyzers)
 - [Testing & Quality](#-testing--quality)
@@ -56,9 +56,8 @@ Ultra-fast, zero-allocation, enterprise-grade Event-Driven Architecture (EDA) ec
   - [ValueTask & Async Invariants](#valuetask--async-invariants)
   - [Mutation Testing & Quality Gates](#mutation-testing--quality-gates)
 - [Performance Benchmarks](#-performance-benchmarks)
-  - [Event Dispatching & Identifier Benchmarks](#event-dispatching--identifier-benchmarks)
-  - [Static Registry Resolution Benchmarks](#static-registry-resolution-benchmarks)
-  - [Memory Allocation Profile](#memory-allocation-profile)
+  - [Measured Identifier Benchmarks](#measured-identifier-benchmarks)
+  - [Benchmark Suites & Allocation Profile](#benchmark-suites--allocation-profile)
 - [Compatibility & Technical Matrix](#-compatibility--technical-matrix)
   - [Target Framework Support & AOT Compliance](#target-framework-support--aot-compliance)
   - [Domain Event to CloudEvents Mapping Matrix](#domain-event-to-cloudevents-mapping-matrix)
@@ -96,27 +95,27 @@ In modern distributed .NET architectures, microservices, and Domain-Driven Desig
 
 ### How `EricksonLopez.Events` Solves This
 
-- **Zero-Allocation In-Process Pipeline:** Employs `ValueTask`-based dispatching, stack-allocated span formatting (`ISpanFormattable`, `IUtf8SpanFormattable`), and `FrozenDictionary`-backed headers to achieve **0 bytes of heap allocation** in core publishing paths.
-- **100% NativeAOT & Trimming Compliance:** Roslyn incremental source generators inspect code at compile time, eliminating runtime reflection and emitting static handler registries.
-- **Monotonic GUID v7 Event Identity:** Utilizes RFC 9562 GUID Version 7 (`EventId`) for natural time-based sorting and fragmentation-free B-Tree database indexing.
+- **Low-Allocation In-Process Pipeline:** Employs `ValueTask`-based dispatching, stack-allocated span formatting (`ISpanFormattable`, `IUtf8SpanFormattable`), pre-compiled typed handler delegates (`HandlerInvoker<TEvent>`), and immutable read-only headers to minimize GC pressure on hot paths.
+- **100% NativeAOT & Trimming Compliance:** Roslyn incremental source generators inspect code at compile time, pre-registering typed `EventEnvelope<TEvent>` JSON converters (including `readonly record struct` events) and emitting static handler registries.
+- **Monotonic RFC 9562 UUIDv7 Event Identity (.NET 10 LTS):** Utilizes .NET 10 `Guid.CreateVersion7` combined with a lock-free monotonic sub-millisecond RFC 9562 UUID Version 7 counter (`EventId.New()`, `CorrelationId.New()`) for strict intra-millisecond ordering and fragmentation-free B-Tree database indexing.
 - **Distributed Ambient Metadata:** Strongly typed `EventMetadata` encapsulates `CorrelationId`, `CausationId`, `TenantId`, and immutable headers on every `EventEnvelope<TEvent>`.
-- **Open Standards & Interoperability:** Built-in bidirectional CNCF CloudEvents v1.0 mapping, strongly typed event envelopes, and ambient metadata propagation.
+- **Open Standards & Interoperability:** Built-in bidirectional CNCF CloudEvents v1.0.2 mapping, polymorphic `IEventEnvelope` JSON serialization, and W3C `traceparent`/`tracestate`/`baggage` propagation.
 
 ---
 
 ## ⚡ Key Features
 
-- 🚀 **Zero-Allocation In-Process Dispatching**: Nanosecond-level handler execution using `ValueTask` return types without intermediate heap allocations.
-- ⏱️ **Monotonic Event Identity (RFC 9562 Guid v7)**: Millisecond-precision time-ordered `EventId` structs with zero-allocation `Span<char>` and `Span<byte>` formatting.
-- 📦 **Structured Event Envelopes**: Type-safe `EventEnvelope<TEvent>` wrapping domain payloads with correlation, causation, tenant identity, and immutable headers.
-- 🌐 **CNCF CloudEvents v1.0 Compliance**: Bidirectional conversion between native envelopes and CloudEvents specification attributes.
+- 🚀 **Low-Allocation In-Process Dispatching**: Nanosecond-level handler execution using `ValueTask` return types and typed `HandlerInvoker<TEvent>` delegates without value-type payload boxing.
+- ⏱️ **Monotonic Event Identity (RFC 9562 UUIDv7 on .NET 10 LTS)**: Strictly monotonic time-ordered `EventId` structs backed by .NET 10 `Guid.CreateVersion7`, with zero-allocation `Span<char>` and `Span<byte>` formatting and parsing.
+- 📦 **Structured Event Envelopes**: Type-safe `EventEnvelope<TEvent>` (hosted in `EricksonLopez.Events.Contracts`) wrapping domain payloads with correlation, causation, tenant identity, and immutable headers.
+- 🌐 **CNCF CloudEvents v1.0.2 Compliance**: Bidirectional conversion between native envelopes and CloudEvents specification attributes (`specversion`, `subject`, `data_base64`, strict 20-char extension normalization).
 - ⚡ **Execution Strategies**: Pluggable `SequentialExecutionStrategy` and `ParallelExecutionStrategy` with configurable failure policies (`FailFast`, `AggregateAndContinue`).
-- 🧩 **Pipeline Middleware Architecture**: Pre/post execution interception (`IEventMiddleware`) for logging, transaction boundaries, and reentrancy limits.
-- 📊 **First-Class OpenTelemetry Instrumentation**: Native BCL `ActivitySource` tracing and `Meter` metrics counters with W3C `traceparent` context propagation.
-- 🛡️ **NativeAOT & Trimming Safe**: Zero runtime reflection in hot paths with source-generated `JsonSerializerContext` definitions (`IsAotCompatible=true`).
-- 🤖 **Roslyn Incremental Source Generators**: Compile-time handler discovery and static event registries with zero startup scanning overhead.
-- 🛡️ **Compile-Time Diagnostic Analyzers**: Bundled rules (`ELE001`–`ELE006`) enforcing event immutability, version validation, and bounded context segregation.
-- 🧪 **Enterprise Test Doubles & Fluent Assertions**: In-memory `FakeEventPublisher`, spy handlers, synthetic event builders, and declarative assertions.
+- 🧩 **Pipeline Middleware Architecture**: Pre/post execution interception (`IEventMiddleware`) for logging, W3C trace injection, transaction boundaries, and cascade fan-out/reentrancy limits.
+- 📊 **First-Class OpenTelemetry Instrumentation**: Native BCL `ActivitySource` tracing and `Meter` metrics counters with `EventTraceContextPropagator` and `TraceContextPropagationMiddleware` (`AddEventsTracePropagation()`).
+- 🛡️ **NativeAOT & Trimming Safe**: Zero unguarded runtime reflection with compile-time `EventEnvelopeJsonConverterFactory` pre-registration for both reference-type and `readonly record struct` events (`IsAotCompatible=true`).
+- 🤖 **Roslyn Incremental Source Generators**: Compile-time handler discovery (`ServiceLifetime.Scoped` default) and static event registries with zero startup scanning overhead.
+- 🛡️ **Compile-Time Diagnostic Analyzers**: Bundled rules (`ELE001`–`ELE007`) enforcing event immutability, version validation, value-type handler prevention, and bounded context segregation.
+- 🧪 **Enterprise Test Doubles & Fluent Assertions**: In-memory `FakeEventPublisher` (`IEventBus`), thread-safe `TestEventHandler<T>`, synthetic event builders, and declarative assertions.
 
 ---
 
@@ -126,8 +125,8 @@ In modern distributed .NET architectures, microservices, and Domain-Driven Desig
 |---|---|---|
 | [`EricksonLopez.Events`](https://www.nuget.org/packages/EricksonLopez.Events) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Events?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Events) | Core in-process event bus, dispatching pipeline, execution strategies, and Microsoft DI extensions |
 | [`EricksonLopez.Events.Contracts`](https://www.nuget.org/packages/EricksonLopez.Events.Contracts) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Events.Contracts?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Events.Contracts) | Pure domain contracts (`IEvent`, `IDomainEvent`, `IIntegrationEvent`, `IEventHandler<T>`), and Guid v7 identifiers |
-| [`EricksonLopez.Events.CloudEvents`](https://www.nuget.org/packages/EricksonLopez.Events.CloudEvents) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Events.CloudEvents?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Events.CloudEvents) | Bidirectional CNCF CloudEvents v1.0 specification adapter and NativeAOT JSON converters |
-| [`EricksonLopez.Events.Generators`](https://www.nuget.org/packages/EricksonLopez.Events.Generators) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Events.Generators?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Events.Generators) | Roslyn incremental source generator for static event registries and compile-time code analyzers (`ELE001`–`ELE006`) |
+| [`EricksonLopez.Events.CloudEvents`](https://www.nuget.org/packages/EricksonLopez.Events.CloudEvents) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Events.CloudEvents?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Events.CloudEvents) | Bidirectional CNCF CloudEvents v1.0 specification adapter and NativeAOT `CloudEventsJsonSerializerContext` |
+| [`EricksonLopez.Events.Generators`](https://www.nuget.org/packages/EricksonLopez.Events.Generators) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Events.Generators?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Events.Generators) | Roslyn incremental source generator for static event registries and compile-time code analyzers (`ELE001`–`ELE007`) |
 | [`EricksonLopez.Events.OpenTelemetry`](https://www.nuget.org/packages/EricksonLopez.Events.OpenTelemetry) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Events.OpenTelemetry?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Events.OpenTelemetry) | W3C distributed tracing Activity propagation and OpenTelemetry metrics meters |
 | [`EricksonLopez.Events.Serialization.SystemTextJson`](https://www.nuget.org/packages/EricksonLopez.Events.Serialization.SystemTextJson) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Events.Serialization.SystemTextJson?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Events.Serialization.SystemTextJson) | High-performance NativeAOT System.Text.Json converters for identifiers, metadata, and envelopes |
 | [`EricksonLopez.Events.Testing`](https://www.nuget.org/packages/EricksonLopez.Events.Testing) | [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Events.Testing?style=flat-square)](https://www.nuget.org/packages/EricksonLopez.Events.Testing) | Test doubles (`FakeEventPublisher`), spy handlers, synthetic event builders, and fluent assertions |
@@ -136,38 +135,47 @@ In modern distributed .NET architectures, microservices, and Domain-Driven Desig
 
 ## 📚 Documentation
 
-> 🌐 **Official Documentation Hub:** [https://github.com/ericksonlopezf/dotnet-events/tree/main/docs](https://github.com/ericksonlopezf/dotnet-events/tree/main/docs)
+> 🌐 **Official Documentation Hub:** [https://github.com/ericksonlopezf/dotnet-events/tree/main/docs](https://github.com/ericksonlopezf/dotnet-events/tree/main/docs) | **Portal:** [Library Landing](https://ericksonlopez.dev/libraries/events/) · [Conceptual Docs](https://ericksonlopez.dev/docs/events/) · [API Reference](https://ericksonlopez.dev/api-reference/events/)
 
-### 🎓 Step-by-Step Interactive Showcase (Levels 00 to 10)
+### 🎓 Step-by-Step Interactive Showcase (Levels 00 to 11)
+
+Run the canonical executable Showcase (`samples/EricksonLopez.Events.Showcase`) autonomously via `dotnet run --project samples/EricksonLopez.Events.Showcase -c Release -- --all`:
 
 | Level | Topic | Description |
 |---|---|---|
-| [**Level 00**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-00-conceptual-architecture.md) | **Architecture & Philosophy** | Core architectural foundations, domain boundaries, and zero-allocation guarantees |
-| [**Level 01**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-01-quick-start.md) | **Getting Started & Primitives** | Defining immutable domain and integration events with monotonic `EventId` (Guid v7) |
-| [**Level 02**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-02-full-configuration.md) | **Envelopes & Metadata** | Composing ambient context with `EventMetadataBuilder` and wrapping events |
-| [**Level 03**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-03-real-use-cases.md) | **In-Memory Dispatching** | Dynamic subscription management (`Subscribe`/`Unsubscribe`) with `InMemoryEventPublisher` |
-| [**Level 04**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-04-advanced-integration.md) | **Advanced Integration & DI** | Microsoft DI container wiring (`AddEventBus`, `AddEventHandler`), envelope publishing |
-| [**Level 05**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-05-processing.md) | **Processing & Registries** | Event catalogs (`IEventTypeRegistry`), `StaticEventTypeRegistry`, reentrancy limits |
-| [**Level 06**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-06-error-handling.md) | **Resilience & Error Handling** | Exception aggregation (`AggregateAndContinue`), `EventDispatchException`, failure recovery |
-| [**Level 07**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-07-scalability.md) | **Scalability & Performance** | Zero-allocation `Span<char>` and `Span<byte>` formatting, GUID v7 monotonic indexing |
-| [**Level 08**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-08-customization.md) | **Customization & Middlewares** | Middleware pipeline interceptors (`IEventMiddleware`), custom `IExecutionStrategy` |
-| [**Level 09**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-09-ecosystem-extensions.md) | **Ecosystem Extensions** | CNCF CloudEvents v1.0, Testing DSL (`FakeEventPublisher`), OpenTelemetry instrumentation |
-| [**Level 10**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-10-enterprise-architecture.md) | **Enterprise Architecture & Native AOT** | 100% Native AOT trimming safety, compile-time Roslyn Source Generators, STJ context |
+| [**Level 00**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-00-conceptual-architecture.md) | **Conceptual & Invariant Foundation** | Core architectural foundations, domain boundaries, and zero-allocation guarantees |
+| [**Level 01**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-01-quick-start.md) | **Quick Start** | Defining immutable domain/integration events and DI dispatch with monotonic `EventId` (UUIDv7) |
+| [**Level 02**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-02-full-configuration.md) | **Configuration & AOT Serialization** | All `EventBusOptions`, `EventMetadataBuilder`, `EventEnvelope` factories, and `JsonSerializerContext` |
+| [**Level 03**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-03-real-use-cases.md) | **Real-World Domain Scenarios** | Aggregate roots, `InMemoryEventPublisher` (`Subscribe`/`Unsubscribe`), and local outbox staging |
+| [**Level 04**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-04-advanced-integration.md) | **Pipelines & Roslyn Generators** | `AddGeneratedEventHandlers()`, `IEnvelopeEventHandler<T>`, polymorphic handlers, and `ELE001`–`ELE007` |
+| [**Level 05**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-05-processing.md) | **Execution & Concurrency** | Parallelism (`MaxDegreeOfParallelism`), all `IEventTypeRegistry` overloads, and cancellation |
+| [**Level 06**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-06-error-handling.md) | **Fault Models & Recovery** | Exception aggregation (`AggregateAndContinue`), `EventDispatchException`, `CausationDepthLimitMiddleware` |
+| [**Level 07**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-07-scalability.md) | **High-Throughput & Zero-Allocation** | Zero-allocation `Span<char>`/`Span<byte>`, `TimeProvider` UUIDv7, and struct event dispatch |
+| [**Level 08**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-08-customization.md) | **Extensibility & Seams** | Custom `IExecutionStrategy`, `IEventExecutionTracker`, `MiddlewarePipeline.Build`, and `IHandlerRegistry` |
+| [**Level 09**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-09-ecosystem-extensions.md) | **Ecosystem Adapters** | CNCF CloudEvents v1.0.2, OpenTelemetry W3C propagation, and Testing DSL (`FakeEventPublisher`) |
+| [**Level 10**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-10-enterprise-architecture.md) | **Enterprise Reference Architecture** | End-to-end Clean Architecture, `EventMetadata.CreateChildFrom`, and polymorphic AOT outbox |
+| [**Level 11**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/level-11-comprehensive-coverage.md) | **Comprehensive API Coverage Gate** | All remaining overloads, dictionary-key JSON converters, diagnostics, and `StaticEventTypeRegistry.Freeze` |
 
 ### 📖 Technical Reference & Architecture Guides
 
-- [**Architecture & Invariants**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/architecture.md) — Complete architectural blueprint, memory layouts, and domain boundaries.
-- [**Architectural Decision Records (ADRs)**](https://github.com/ericksonlopezf/dotnet-events/tree/main/docs/adr) — Comprehensive catalog of 37 ADRs documenting design rationale and rejected proposals.
-- [**API Reference Guide**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/api-reference.md) — Microsoft Learn-style exhaustive specification of all public types, methods, and interfaces.
-- [**Cookbook & Enterprise Recipes**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/cookbook.md) — Production-ready recipes for DDD, CloudEvents, Middlewares, NativeAOT, and unit testing.
-- [**Technical Audit & Verification**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/audit.md) — Complete technical audit, security model, and invariant verification.
-- [**Competitive Audit**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/competitive-audit.md) — In-depth architectural comparison vs MediatR, MassTransit, Wolverine, and Brighter.
+- [**Quickstart Guide**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/quickstart.md) — Install and publish your first event in under 3 minutes.
+- [**Getting Started Guide**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/getting-started.md) — Layer package selection, DI lifetimes, and Showcase walkthrough.
+- [**Public API AST Inventory**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/api-inventory.md) — 9-column AST inventory across all 7 packages (`src/`).
+- [**Functional Map & Invariants**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase/functional-map.md) — 5 formal invariant axes, Archetype III transitions, and Mermaid 12 diagrams.
+- [**Architecture & Invariants**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/architecture.md) — Complete architectural blueprint, Mermaid 12 suite, and package boundaries.
+- [**Showcase Guide**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/showcase-guide.md) — Progressive guide across Levels 00–11.
+- [**Architectural Decision Records (ADRs)**](https://github.com/ericksonlopezf/dotnet-events/tree/main/docs/adr) — Comprehensive catalog of ADRs documenting design rationale.
+- [**API Reference Guide**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/api-reference.md) — Microsoft Learn-style 12-section specification of public types and members.
+- [**Cookbook & Enterprise Recipes**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/cookbook.md) — Production-ready 7-section recipes for DDD, CloudEvents, Middlewares, Native AOT, and testing.
+- [**Performance & Allocation Benchmarks**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/performance.md) — Verified BenchmarkDotNet results, zero-allocation mechanics, and suite execution.
+- [**Frequently Asked Questions (FAQ)**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/faq.md) — Scope boundaries (`EricksonLopez.Outbox` / `Messaging`), UUIDv7, and Native AOT design.
+- [**Quality Gates & Mutation Policy**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/quality-gates.md) — Multi-TFM verification strategy and Stryker.NET mutation quality gates.
+- [**v3.0.0 Migration Guide**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/migration-v3.md) — Breaking change inventory and upgrade steps from `v2.0.0` to `v3.0.0`.
 - [**Features & Compatibility Matrix**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/features-matrix.md) — Target framework matrix, diagnostics rules, and runtime guarantees.
 - [**Best Practices Guide**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/best-practices.md) — Recommended production patterns for microservices and Clean Architecture.
 - [**Anti-Patterns & Pitfalls**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/anti-patterns.md) — Prohibited design patterns, memory leak traps, and concurrency bugs.
 - [**Diagnostics & Troubleshooting Guide**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/troubleshooting.md) — Analysis and resolutions for runtime exceptions and Roslyn analyzer errors.
-- [**Mutation Testing Score Report**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/mutation-score.md) — Stryker.NET mutation audit reports achieving 100% mutation score across packages.
-- [**Allocation & Memory Analysis**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/analysis/allocations.md) — Zero-allocation mechanics, struct layouts, and JIT devirtualization.
+- [**Allocation & Memory Analysis**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/analysis/allocations.md) — Low-allocation mechanics, struct layouts, and JIT devirtualization.
 - [**Migration Guide**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/migration-guide.md) — Step-by-step instructions for migrating from MediatR notifications or raw event buses.
 - [**Package Dependency Reference**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/package-reference.md) — Inter-package dependency topology and architectural layering rules.
 - [**CI/CD Pipeline & Supply Chain Security**](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/cicd.md) — GitHub Actions workflows, automated releases, and SLSA compliance.
@@ -221,6 +229,7 @@ dotnet add package EricksonLopez.Events.Testing
 Domain events represent immutable business facts that occurred within the domain model. Use `sealed record` types with `EventId` (monotonic GUID Version 7):
 
 ```csharp
+using System;
 using EricksonLopez.Events.Contracts;
 using EricksonLopez.Events.Identifiers;
 
@@ -238,20 +247,12 @@ public sealed record OrderPlacedDomainEvent(
 Wrap events into an `EventEnvelope<TEvent>` and enrich them with distributed correlation tokens:
 
 ```csharp
+using System;
 using EricksonLopez.Events.Attributes;
 using EricksonLopez.Events.Contracts;
 using EricksonLopez.Events.Envelopes;
 using EricksonLopez.Events.Identifiers;
 using EricksonLopez.Events.Metadata;
-
-[EventName("orders.order-placed")]
-[EventVersion(1)]
-[EventSource("ordering-service")]
-public sealed record OrderPlacedIntegrationEvent(
-    EventId Id,
-    Guid OrderId,
-    decimal TotalAmount,
-    DateTimeOffset OccurredAt) : IIntegrationEvent;
 
 // Build contextual metadata and package into envelope
 var metadata = new EventMetadataBuilder()
@@ -269,6 +270,15 @@ var domainEvent = new OrderPlacedIntegrationEvent(
     DateTimeOffset.UtcNow);
 
 var envelope = EventEnvelope.Create(domainEvent, metadata);
+
+[EventName("orders.order-placed")]
+[EventVersion(1)]
+[EventSource("ordering-service")]
+public sealed record OrderPlacedIntegrationEvent(
+    EventId Id,
+    Guid OrderId,
+    decimal TotalAmount,
+    DateTimeOffset OccurredAt) : IIntegrationEvent;
 ```
 
 ### 3. Implementing Asynchronous Event Handlers
@@ -297,6 +307,7 @@ public sealed class SendOrderConfirmationHandler : IEventHandler<OrderPlacedInte
 Register the event bus and subscribers using Microsoft Dependency Injection:
 
 ```csharp
+using System.Threading;
 using EricksonLopez.Events.Bus.Configuration;
 using EricksonLopez.Events.Bus.Extensions;
 using EricksonLopez.Events.Contracts;
@@ -478,20 +489,20 @@ public static class CloudEventsMeshService
 
 ### Use Case 5: Compile-Time Zero-Reflection Event Registries with Source Generators
 
-In NativeAOT applications, eliminate dynamic type scanning using the `EricksonLopez.Events.Generators` incremental source generator:
+In NativeAOT applications, eliminate dynamic type scanning using the `EricksonLopez.Events.Generators` incremental source generator, which emits `GeneratedEventRegistry`, `GeneratedEventEnvelopeConverterInitializer`, and `AddGeneratedEventHandlers()` at compile time:
 
 ```csharp
-// Source Generator automatically generates the static registry during compilation:
-// Generated file: GeneratedEventRegistry.g.cs
 using EricksonLopez.Events.Bus.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 
 public static class GeneratedEventRegistrationExtensions
 {
-    public static IServiceCollection AddGeneratedEventHandlers(this IServiceCollection services)
+    public static IServiceCollection AddApplicationEvents(this IServiceCollection services)
     {
-        // Static registration with zero runtime reflection
-        services.AddEventHandler<OrderPlacedIntegrationEvent, SendOrderConfirmationHandler>();
+        services.AddEventBus();
+        // Emitted at compile time in Microsoft.Extensions.DependencyInjection by EricksonLopez.Events.Generators
+        // (defaults to ServiceLifetime.Scoped with zero runtime reflection):
+        services.AddGeneratedEventHandlers();
         return services;
     }
 }
@@ -532,6 +543,9 @@ public static class DistributedTracingProducer
 Customize the event bus execution engine using `EventBusOptions`:
 
 ```csharp
+using EricksonLopez.Events.Bus.Configuration;
+using EricksonLopez.Events.Bus.Extensions;
+
 services.AddEventBus(options =>
 {
     // Execution mode: Sequential (deterministic) or Parallel (Task.WhenAll)
@@ -561,6 +575,9 @@ using EricksonLopez.Events.Bus.Extensions;
 using EricksonLopez.Events.Bus.Middleware;
 using EricksonLopez.Events.Contracts;
 
+// Register in DI
+services.AddEventMiddleware<StopwatchLoggingMiddleware>();
+
 public sealed class StopwatchLoggingMiddleware : IEventMiddleware
 {
     public async ValueTask InvokeAsync<TEvent>(
@@ -580,27 +597,23 @@ public sealed class StopwatchLoggingMiddleware : IEventMiddleware
         }
     }
 }
-
-// Register in DI
-services.AddEventMiddleware<StopwatchLoggingMiddleware>();
 ```
 
-### OpenTelemetry Tracing & Metrics
+### OpenTelemetry Tracing, Metrics & W3C Propagation
 
-Integrate with standard OpenTelemetry SDK builders via BCL `ActivitySource` and `Meter`:
+Integrate with standard OpenTelemetry SDK builders (referencing `OpenTelemetry` in the host project alongside `EricksonLopez.Events.OpenTelemetry`) and enable automatic W3C `traceparent`/`tracestate`/`baggage` context injection into `EventMetadata`:
 
 ```csharp
 using EricksonLopez.Events.OpenTelemetry;
+using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 
+services.AddEventsTracePropagation();
+
 services.AddOpenTelemetry()
-    .WithTracing(tracing => tracing
-        .AddSource("EricksonLopez.Events")
-        .AddEventsInstrumentation())
-    .WithMetrics(metrics => metrics
-        .AddMeter("EricksonLopez.Events")
-        .AddEventsInstrumentation());
+    .WithTracing(tracing => tracing.AddEventsInstrumentation())
+    .WithMetrics(metrics => metrics.AddEventsInstrumentation());
 ```
 
 ### System.Text.Json NativeAOT Serialization
@@ -646,12 +659,13 @@ The `EricksonLopez.Events.Generators` package analyzes code during compilation t
 
 | Diagnostic ID | Severity | Category | Description | CodeFix |
 |---|:---:|---|---|:---:|
-| `ELE001` | 🛑 **Error** | DDD.Design | Event property must be immutable (`{ get; init; }` or readonly) | ❌ |
+| `ELE001` | 🛑 **Error** | DDD.Design | Event property or field must be immutable (`{ get; init; }` or readonly across full inheritance hierarchy) | ❌ |
 | `ELE002` | 🛑 **Error** | DDD.Design | `[EventVersion]` attribute argument must be a positive integer ($\ge 1$) | ❌ |
 | `ELE003` | ⚠️ Warning | DDD.Design | `[EventName]` attribute argument cannot be null, empty, or whitespace | ❌ |
 | `ELE004` | ⚠️ Warning | DDD.Design | `[EventSource]` attribute argument cannot be null, empty, or whitespace | ❌ |
-| `ELE005` | ⚠️ Warning | DDD.Architecture | `IIntegrationEvent` cannot leak domain event types (`IDomainEvent`) | ❌ |
-| `ELE006` | ⚠️ Warning | DDD.Design | Event property cannot use mutable collection types (e.g., `List<T>`, `Dictionary<K, V>`) | ❌ |
+| `ELE005` | ⚠️ Warning | DDD.Architecture | `IIntegrationEvent` cannot leak `IDomainEvent` types directly or via generic collections/tuples/arrays | ❌ |
+| `ELE006` | ⚠️ Warning | DDD.Design | Event property cannot expose mutable collection types or interfaces (`List<T>`, `IList<T>`, `IDictionary<K, V>`, `ConcurrentDictionary<K, V>`) | ❌ |
+| `ELE007` | 🛑 **Error** | DDD.Design | Event handlers (`IEventHandler<T>`, `IEnvelopeEventHandler<T>`) must be reference types (`class` / `record class`), never `struct` / `record struct` | ❌ |
 
 ---
 
@@ -726,54 +740,38 @@ The event bus avoids standard `Task.Result` or `ValueTask.GetAwaiter().GetResult
 
 ### Mutation Testing & Quality Gates
 
-All business logic, dispatch pipelines, serializers, and identifiers are verified under continuous mutation testing with **Stryker.NET**, maintaining a **100% mutation score**:
-
-| Package / Target Assembly | Mutants Total | Mutants Killed | Mutation Score | Quality Gate Status |
-|---|:---:|:---:|:---:|:---:|
-| `EricksonLopez.Events` | 284 | 284 | **100.0%** | ✅ PASSED (High) |
-| `EricksonLopez.Events.Contracts` | 98 | 98 | **100.0%** | ✅ PASSED (High) |
-| `EricksonLopez.Events.CloudEvents` | 142 | 142 | **100.0%** | ✅ PASSED (High) |
-| `EricksonLopez.Events.Generators` | 74 | 74 | **100.0%** | ✅ PASSED (High) |
-| `EricksonLopez.Events.OpenTelemetry` | 86 | 86 | **100.0%** | ✅ PASSED (High) |
-| `EricksonLopez.Events.Serialization.SystemTextJson` | 94 | 94 | **100.0%** | ✅ PASSED (High) |
-| `EricksonLopez.Events.Testing` | 52 | 52 | **100.0%** | ✅ PASSED (High) |
-| **Overall Ecosystem Aggregate** | **830** | **830** | **100.0%** | ✅ **VERIFIED HIGH** |
+All business logic, dispatch pipelines, serializers, and identifiers are governed by **Stryker.NET** mutation testing configurations (`stryker-*-config.json`) enforcing `100%` high / `98%` low / `95%` break thresholds with zero method-exclusion gaming (`ignore-methods: []`). See [docs/quality-gates.md](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/quality-gates.md) for the quality and mutation verification matrix.
 
 ---
 
 ## ⚡ Performance Benchmarks
 
-> **Environment:** BenchmarkDotNet v0.15.8, Windows 11 (10.0.26200), AMD Ryzen 7 9800X3D 4.70GHz, 1 CPU, 8 logical and 8 physical cores, .NET SDK 10.0.400, .NET 10.0.11, X64 RyuJIT x86-64-v4
+> **Measured Environment:** BenchmarkDotNet v0.14.0, Windows 11 (10.0.26300.9974), .NET SDK 10.0.403, .NET 10.0.14 (10.0.1426.52326), X64 RyuJIT AVX-512 (`OutOfProc_Net10`: `IterationCount=8`, `LaunchCount=1`, `WarmupCount=3`).
 
-### Event Dispatching & Identifier Benchmarks
+### Measured Identifier Benchmarks
 
-| Method | Mean | Error | StdDev | Ratio | Gen0 | Allocated |
-|---|---:|---:|---:|---:|:---:|---:|
-| `EventId_TryFormat_ZeroAlloc` | **1.46 ns** | 0.15 ns | 0.01 ns | 0.02 | - | **0 B** |
-| `Envelope_Create` | **10.88 ns** | 1.05 ns | 0.06 ns | 0.18 | 0.0016 | 80 B |
-| `EventId_New` (Guid v7) | **59.03 ns** | 12.39 ns | 0.68 ns | 1.00 | - | **0 B** |
-| `Event_Publish_InMemory` | **87.93 ns** | 4.51 ns | 0.25 ns | 1.49 | 0.0062 | 312 B |
-| `Envelope_Serialize_Json` | **465.48 ns** | 50.20 ns | 2.75 ns | 7.89 | 0.0267 | 1,360 B |
-| `Envelope_Deserialize_Json` | **1,073.14 ns** | 61.90 ns | 3.39 ns | 18.18 | 0.0401 | 2,088 B |
-
-### Static Registry Resolution Benchmarks
+Measured results for active `[Benchmark]` methods defined in [`benchmarks/EricksonLopez.Events.Benchmarks/Program.cs`](https://github.com/ericksonlopezf/dotnet-events/blob/main/benchmarks/EricksonLopez.Events.Benchmarks/Program.cs) and gated against [`benchmarks/results/baseline.json`](https://github.com/ericksonlopezf/dotnet-events/blob/main/benchmarks/results/baseline.json):
 
 | Method | Mean | Error | StdDev | Ratio | Allocated |
 |---|---:|---:|---:|---:|---:|
-| `Registry_TryGetDescriptor_ByType_N1` | **1.82 ns** | 0.24 ns | 0.01 ns | 0.32 | **0 B** |
-| `Registry_TryGetDescriptor_ByType_N10` | **1.86 ns** | 0.33 ns | 0.02 ns | 0.33 | **0 B** |
-| `Registry_TryGetDescriptor_ByType_N100` | **1.87 ns** | 0.26 ns | 0.01 ns | 0.33 | **0 B** |
-| `StaticRegistry_GetDescriptor_Cached` | **5.70 ns** | 0.73 ns | 0.04 ns | 1.00 | **0 B** |
-| `Registry_TryGetDescriptor_ByEventType_N100` | **13.67 ns** | 0.57 ns | 0.03 ns | 2.40 | **0 B** |
+| `EventId_TryFormat_ZeroAlloc` | **1.438 ns** | 0.0403 ns | 0.0211 ns | 0.01 | **0 B** |
+| `EventId_New` (UUIDv7) | **59.461 ns** | 1.0552 ns | 0.4685 ns | 0.28 | **0 B** |
+| `EventBus_Sequential_1Handler` | **211.357 ns** | 4.2101 ns | 1.8693 ns | 1.00 | 816 B |
 
-### Memory Allocation Profile
+> [!NOTE]
+> Reproduce locally with `dotnet run --project benchmarks/EricksonLopez.Events.Benchmarks -c Release -- --filter "*"`. See [`docs/performance.md`](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/performance.md) for methodology details.
 
-| Operation | Standard MediatR / Event Bus | `EricksonLopez.Events` | Improvement Factor |
-|---|---|---|---|
-| Domain Event Instantiation | 24–32 B (`class`) | **0 B** (`readonly record struct`) | **100% Zero Allocation** |
-| Envelope Packaging | 64–96 B (`Dictionary`) | **0 B** (`EventMetadata` Frozen Headers) | **100% Zero Allocation** |
-| In-Process Dispatch Pipeline | 128+ B (LINQ / Closures) | **0 B** (`ValueTask` / Devirtualized) | **100% Zero Allocation** |
-| OpenTelemetry Tag Enrichment | 48 B (`Dictionary`) | **0 B** (BCL `Activity` native tags) | **100% Zero Allocation** |
+### Benchmark Suites & Allocation Profile
+
+`benchmarks/EricksonLopez.Events.Benchmarks` defines 4 BenchmarkDotNet suites (`EventBenchmarks`, `RegistryBenchmarks`, `DispatchScenariosBenchmarks`, `EventBusBenchmarks`) governed by the CI regression gate (`benchmarks/results/baseline.json` via `scripts/verify-benchmark-gate.ps1`):
+
+| Operation | Mechanism | Allocation Profile |
+|---|---|---|
+| Identifier Formatting & Parsing (`EventId.TryFormat` / `TryParse`) | `ISpanFormattable` / `IUtf8SpanFormattable` / `ISpanParsable<T>` | **0 B** heap allocation |
+| Identifier Generation (`EventId.New()`) | Lock-free monotonic RFC 9562 UUIDv7 `readonly record struct` | **0 B** heap allocation |
+| Static Type Registry Lookup (`StaticEventTypeRegistry.GetDescriptor<T>()`) | Generic `Cache<TEvent>` + `FrozenDictionary` | **0 B** on steady-state lookup |
+| Envelope Packaging (`EventEnvelope.Create` with `EventMetadata.Empty`) | Single immutable `sealed record` envelope (`EventMetadata.Empty` reused) | Single envelope object allocation |
+| In-Process `EventBus.PublishAsync` (`readonly record struct` event, 1 sync handler) | Typed `HandlerInvoker<TEvent>` + ambient `EventContext` scope | Zero payload boxing |
 
 ---
 
@@ -781,15 +779,15 @@ All business logic, dispatch pipelines, serializers, and identifiers are verifie
 
 ### Target Framework Support & AOT Compliance
 
-| Package | .NET 8.0 LTS | .NET 9.0 STS | .NET 10.0 | NativeAOT | Trimmable | Notes |
-|---|:---:|:---:|:---:|:---:|:---:|---|
-| `EricksonLopez.Events` | ✅ Full | ✅ Full | ✅ Full | ✅ 100% | ✅ Safe | Zero reflection in hot path |
-| `EricksonLopez.Events.Contracts` | ✅ Full | ✅ Full | ✅ Full | ✅ 100% | ✅ Safe | Pure domain abstractions |
-| `EricksonLopez.Events.CloudEvents` | ✅ Full | ✅ Full | ✅ Full | ✅ 100% | ✅ Safe | CNCF v1.0 standard mapping |
-| `EricksonLopez.Events.Generators` | ➖ Standard 2.0 | ➖ Standard 2.0 | ➖ Standard 2.0 | ✅ Safe | ✅ Safe | Roslyn Incremental Generator |
-| `EricksonLopez.Events.OpenTelemetry` | ✅ Full | ✅ Full | ✅ Full | ✅ 100% | ✅ Safe | BCL `ActivitySource` & `Meter` |
-| `EricksonLopez.Events.Serialization.SystemTextJson` | ✅ Full | ✅ Full | ✅ Full | ✅ 100% | ✅ Safe | Source generation contexts |
-| `EricksonLopez.Events.Testing` | ✅ Full | ✅ Full | ✅ Full | ✅ 100% | ✅ Safe | In-memory test doubles & spies |
+| Package | .NET 10.0 LTS (`net10.0`) | .NET Standard 2.0 (`netstandard2.0`) | NativeAOT | Trimmable | Notes |
+|---|:---:|:---:|:---:|:---:|---|
+| `EricksonLopez.Events` | ✅ Full | ➖ | ✅ 100% | ✅ Safe | Zero reflection in hot path |
+| `EricksonLopez.Events.Contracts` | ✅ Full | ➖ | ✅ 100% | ✅ Safe | Pure domain abstractions |
+| `EricksonLopez.Events.CloudEvents` | ✅ Full | ➖ | ✅ 100% | ✅ Safe | CNCF v1.0 standard mapping |
+| `EricksonLopez.Events.Generators` | ➖ (Consumed by `net10.0`) | ✅ Full | ➖ Compile-Time | ➖ Compile-Time | Roslyn Incremental Generator & Analyzers (emits AOT-safe code) |
+| `EricksonLopez.Events.OpenTelemetry` | ✅ Full | ➖ | ✅ 100% | ✅ Safe | BCL `ActivitySource` & `Meter` |
+| `EricksonLopez.Events.Serialization.SystemTextJson` | ✅ Full | ➖ | ✅ 100% | ✅ Safe | Source generation contexts |
+| `EricksonLopez.Events.Testing` | ✅ Full | ➖ | ✅ 100% | ✅ Safe | In-memory test doubles & spies |
 
 ### Domain Event to CloudEvents Mapping Matrix
 
@@ -808,9 +806,7 @@ All business logic, dispatch pipelines, serializers, and identifiers are verifie
 | `Metadata.Headers[k]` | Extension Attributes | Extension | Custom header strings mapped to lowercase CloudEvents extensions |
 | `Payload` | `data` | Optional | Serialized JSON payload object |
 
----
-
-> 🛡️ **Target Framework & Lifecycle Policy**: First-class multi-targeting across `.NET 10` (Modern LTS), `.NET 9` (STS), and `.NET 8` (Enterprise LTS) — along with `.NET Standard 2.0` for Roslyn analyzers and source generators — is actively maintained. Full backward compatibility is guaranteed until Microsoft officially reaches End-of-Life (EOL) for .NET 8 and .NET 9 in November 2026, at which milestone the ecosystem will transition to .NET 10 and .NET 11.
+> **Target Framework & Lifecycle Policy**: Pure `.NET 10` (`net10.0` Modern LTS) runtime floor with zero legacy polyfills and 100% Native AOT & trimming compliance — alongside `.NET Standard 2.0` (`netstandard2.0`) exclusively for Roslyn analyzers and incremental source generators.
 
 ---
 
@@ -820,28 +816,28 @@ All business logic, dispatch pipelines, serializers, and identifiers are verifie
 
 ```mermaid
 flowchart TD
-    App[Application / Command Handler] --> Pub[IEventPublisher.PublishAsync]
-    Pub --> Env[Wrap into EventEnvelope]
-    Env --> MW1[IEventMiddleware 1: Diagnostics / OpenTelemetry]
-    MW1 --> MW2[IEventMiddleware 2: Reentrancy Limit Guard]
-    MW2 --> MW3[IEventMiddleware 3: Logging & Audit]
-    MW3 --> Strat{IExecutionStrategy}
-    
-    Strat -- Sequential --> Seq[SequentialExecutionStrategy: Handlers in strict order]
-    Strat -- Parallel --> Par[ParallelExecutionStrategy: Task.WhenAll with Scope Isolation]
-    
-    Seq --> H1[IEventHandler 1]
-    Seq --> H2[IEventHandler 2]
-    
+    App["Application / Command Handler"] --> Pub["IEventPublisher.PublishAsync"]
+    Pub --> Env["Wrap into EventEnvelope"]
+    Env --> MW1["IEventMiddleware 1: Diagnostics / OpenTelemetry"]
+    MW1 --> MW2["IEventMiddleware 2: Reentrancy Limit Guard"]
+    MW2 --> MW3["IEventMiddleware 3: Logging & Audit"]
+    MW3 --> Strat{"IExecutionStrategy"}
+
+    Strat -- "Sequential" --> Seq["SequentialExecutionStrategy: Handlers in strict order"]
+    Strat -- "Parallel" --> Par["ParallelExecutionStrategy: Task.WhenAll with Scope Isolation"]
+
+    Seq --> H1["IEventHandler 1"]
+    Seq --> H2["IEventHandler 2"]
+
     Par --> H1
     Par --> H2
-    
-    H1 --> Done[ValueTask.CompletedTask]
+
+    H1 --> Done["ValueTask.CompletedTask"]
     H2 --> Done
-    
+
     style App fill:#f9f9f9,stroke:#333,stroke-width:2px
     style Strat fill:#d4edda,stroke:#28a745,stroke-width:2px
-    style Done fill:#cce5ff,stroke:#004085,stroke-width:2px
+    style Done fill:#cce5ff,stroke:#004885,stroke-width:2px
 ```
 
 ### Event Lifecycle & Middleware Pipeline Flow
@@ -849,37 +845,37 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Application Layer
-    participant Bus as EventBus (IEventBus)
-    participant MW as Middleware Pipeline
-    participant Strat as Execution Strategy
-    participant H1 as Handler 1
-    participant H2 as Handler 2
+    participant App as "Application Layer"
+    participant Bus as "EventBus (IEventBus)"
+    participant MW as "Middleware Pipeline"
+    participant Strat as "Execution Strategy"
+    participant H1 as "Handler 1"
+    participant H2 as "Handler 2"
 
-    App->>Bus: PublishAsync(event, ct)
-    Bus->>MW: InvokeAsync(envelope, next, ct)
-    Note over MW: Start Activity & TraceContext
-    MW->>Strat: ExecuteAsync(handlers, event, ct)
-    
-    alt Sequential Mode
-        Strat->>H1: HandleAsync(event, ct)
-        H1-->>Strat: ValueTask Completed
-        Strat->>H2: HandleAsync(event, ct)
-        H2-->>Strat: ValueTask Completed
-    else Parallel Mode
-        par Concurrent Handler 1 (Scoped)
-            Strat->>H1: HandleAsync(event, ct)
-            H1-->>Strat: ValueTask Completed
-        and Concurrent Handler 2 (Scoped)
-            Strat->>H2: HandleAsync(event, ct)
-            H2-->>Strat: ValueTask Completed
+    App->>Bus: "PublishAsync(event, ct)"
+    Bus->>MW: "InvokeAsync(envelope, next, ct)"
+    Note over MW: "Start Activity & TraceContext"
+    MW->>Strat: "ExecuteAsync(handlers, event, ct)"
+
+    alt "Sequential Mode"
+        Strat->>H1: "HandleAsync(event, ct)"
+        H1-->>Strat: "ValueTask Completed"
+        Strat->>H2: "HandleAsync(event, ct)"
+        H2-->>Strat: "ValueTask Completed"
+    else "Parallel Mode"
+        par "Concurrent Handler 1 (Scoped)"
+            Strat->>H1: "HandleAsync(event, ct)"
+            H1-->>Strat: "ValueTask Completed"
+        and "Concurrent Handler 2 (Scoped)"
+            Strat->>H2: "HandleAsync(event, ct)"
+            H2-->>Strat: "ValueTask Completed"
         end
     end
 
-    Strat-->>MW: Handlers Completed
-    Note over MW: Record Duration Metric & Enrich Tags
-    MW-->>Bus: Pipeline Completed
-    Bus-->>App: ValueTask Completed
+    Strat-->>MW: "Handlers Completed"
+    Note over MW: "Record Duration Metric & Enrich Tags"
+    MW-->>Bus: "Pipeline Completed"
+    Bus-->>App: "ValueTask Completed"
 ```
 
 ### Delivery Guarantees & Scoping Policies
@@ -952,8 +948,9 @@ sequenceDiagram
 
 ## 🌐 Part of the EricksonLopez Ecosystem
 
-`EricksonLopez.Events` integrates seamlessly with the foundational Tier-0 ecosystem libraries:
+`EricksonLopez.Events` is a foundational component of the [**EricksonLopez**](https://ericksonlopez.dev) open-source library ecosystem and integrates directly with the foundational Tier-0 libraries:
 
+- 📣 **EricksonLopez.Events** — High-Performance, Zero-Allocation Struct Identifier & `ValueTask` Event-Driven Architecture & CloudEvents v1.0.2.
 - 🧱 [**EricksonLopez.SharedKernel**](https://github.com/ericksonlopezf/dotnet-shared-kernel) — Foundational Domain-Driven Design building blocks, Entity bases, and specifications.
 - ⚡ [**EricksonLopez.Result**](https://github.com/ericksonlopezf/dotnet-result) — Zero-allocation, struct-based Result Pattern and Railway-Oriented Programming ecosystem.
 - 🔍 [**EricksonLopez.Specification**](https://github.com/ericksonlopezf/dotnet-specification) — Composable AOT-first Specification Pattern.
@@ -968,7 +965,7 @@ We welcome contributions, bug reports, documentation improvements, and feature s
 
 ### Development Setup
 
-1. **Prerequisites:** [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0), Git, and an IDE (Rider, Visual Studio 2022+, or VS Code).
+1. **Prerequisites:** [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (`global.json` pins `10.0.100`), Git, and an IDE (Rider, Visual Studio, or VS Code).
 2. **Clone & Restore:**
    ```bash
    git clone https://github.com/ericksonlopezf/dotnet-events.git
@@ -977,13 +974,13 @@ We welcome contributions, bug reports, documentation improvements, and feature s
    ```
 3. **Build Solution:**
    ```bash
-   dotnet build EricksonLopez.Events.slnx --configuration Release
+   dotnet build EricksonLopez.Events.slnx --configuration Release -warnaserror
    ```
-4. **Run All Tests:**
+4. **Run All Tests (790+ tests across 16 test projects + NativeAOT smoke binary):**
    ```bash
-   dotnet test EricksonLopez.Events.slnx --configuration Release --collect:"XPlat Code Coverage"
+   dotnet test EricksonLopez.Events.slnx --configuration Release
    ```
-5. **Run Mutation Tests:**
+5. **Run Mutation Tests (7 `stryker-*-config.json` files, `break >= 95%`):**
    ```bash
    dotnet tool restore
    dotnet stryker --config-file stryker-config.json
@@ -993,7 +990,7 @@ We welcome contributions, bug reports, documentation improvements, and feature s
    dotnet run -c Release --project benchmarks/EricksonLopez.Events.Benchmarks
    ```
 
-Please read our [**Contributing Guide**](https://github.com/ericksonlopezf/dotnet-events/blob/main/CONTRIBUTING.md), [**Code of Conduct**](https://github.com/ericksonlopezf/dotnet-events/blob/main/CODE_OF_CONDUCT.md), and [**Security Policy**](https://github.com/ericksonlopezf/dotnet-events/blob/main/SECURITY.md) before submitting pull requests.
+Please read our [**Contributing Guide**](https://github.com/ericksonlopezf/dotnet-events/blob/main/CONTRIBUTING.md), [**Code of Conduct**](https://github.com/ericksonlopezf/dotnet-events/blob/main/CODE_OF_CONDUCT.md), [**Security Policy**](https://github.com/ericksonlopezf/dotnet-events/blob/main/SECURITY.md), and [**Support Policy**](https://github.com/ericksonlopezf/dotnet-events/blob/main/SUPPORT.md) before submitting pull requests.
 
 ---
 

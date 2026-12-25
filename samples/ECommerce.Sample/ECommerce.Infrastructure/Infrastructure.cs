@@ -21,9 +21,7 @@ using EricksonLopez.Events.Identifiers;
 using EricksonLopez.Events.Metadata;
 using EricksonLopez.Events.Serialization.SystemTextJson.Converters;
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Native AOT JSON Context
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// AOT-compatible JSON serializer context for all e-commerce event types.
@@ -50,11 +48,9 @@ using EricksonLopez.Events.Serialization.SystemTextJson.Converters;
 [JsonSerializable(typeof(CausationId))]
 [JsonSerializable(typeof(TenantId))]
 [JsonSerializable(typeof(EventMetadata))]
-// ─── Integration Event Payloads ───────────────────────────────────────────
 [JsonSerializable(typeof(OrderPlacedIntegrationEvent))]
 [JsonSerializable(typeof(OrderShippedIntegrationEvent))]
 [JsonSerializable(typeof(CustomerRegisteredIntegrationEvent))]
-// ─── EventEnvelope<T> wrappers ─────────────────────────────────────────────
 [JsonSerializable(typeof(EventEnvelope<OrderPlacedIntegrationEvent>))]
 [JsonSerializable(typeof(EventEnvelope<OrderShippedIntegrationEvent>))]
 [JsonSerializable(typeof(EventEnvelope<CustomerRegisteredIntegrationEvent>))]
@@ -62,9 +58,7 @@ internal sealed partial class ECommerceJsonContext : JsonSerializerContext
 {
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Showcase JSON Serializer (AOT facade)
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Provides AOT-compatible JSON serialization/deserialization for showcase event envelopes.
@@ -72,22 +66,25 @@ internal sealed partial class ECommerceJsonContext : JsonSerializerContext
 /// </summary>
 public static class ECommerceJsonSerializer
 {
+    private static readonly ECommerceJsonContext s_context = new(
+        EricksonLopez.Events.Serialization.SystemTextJson.EventsJsonSerializerOptionsExtensions.CreateDefaultOptions());
+
     public static string Serialize<TEvent>(EventEnvelope<TEvent> envelope) where TEvent : IEvent
     {
         ArgumentNullException.ThrowIfNull(envelope);
         if (envelope is EventEnvelope<OrderPlacedIntegrationEvent> orderEnv)
         {
-            return JsonSerializer.Serialize(orderEnv, ECommerceJsonContext.Default.EventEnvelopeOrderPlacedIntegrationEvent);
+            return JsonSerializer.Serialize(orderEnv, s_context.EventEnvelopeOrderPlacedIntegrationEvent);
         }
 
         if (envelope is EventEnvelope<OrderShippedIntegrationEvent> shippedEnv)
         {
-            return JsonSerializer.Serialize(shippedEnv, ECommerceJsonContext.Default.EventEnvelopeOrderShippedIntegrationEvent);
+            return JsonSerializer.Serialize(shippedEnv, s_context.EventEnvelopeOrderShippedIntegrationEvent);
         }
 
         if (envelope is EventEnvelope<CustomerRegisteredIntegrationEvent> customerEnv)
         {
-            return JsonSerializer.Serialize(customerEnv, ECommerceJsonContext.Default.EventEnvelopeCustomerRegisteredIntegrationEvent);
+            return JsonSerializer.Serialize(customerEnv, s_context.EventEnvelopeCustomerRegisteredIntegrationEvent);
         }
 
         throw new NotSupportedException($"Type {typeof(TEvent).Name} is not registered in ECommerceJsonContext.");
@@ -96,25 +93,23 @@ public static class ECommerceJsonSerializer
     public static EventEnvelope<OrderPlacedIntegrationEvent>? DeserializeOrderPlacedEnvelope(string json)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(json);
-        return JsonSerializer.Deserialize(json, ECommerceJsonContext.Default.EventEnvelopeOrderPlacedIntegrationEvent);
+        return JsonSerializer.Deserialize(json, s_context.EventEnvelopeOrderPlacedIntegrationEvent);
     }
 
     public static EventEnvelope<OrderShippedIntegrationEvent>? DeserializeOrderShippedEnvelope(string json)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(json);
-        return JsonSerializer.Deserialize(json, ECommerceJsonContext.Default.EventEnvelopeOrderShippedIntegrationEvent);
+        return JsonSerializer.Deserialize(json, s_context.EventEnvelopeOrderShippedIntegrationEvent);
     }
 
     public static EventEnvelope<CustomerRegisteredIntegrationEvent>? DeserializeCustomerRegisteredEnvelope(string json)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(json);
-        return JsonSerializer.Deserialize(json, ECommerceJsonContext.Default.EventEnvelopeCustomerRegisteredIntegrationEvent);
+        return JsonSerializer.Deserialize(json, s_context.EventEnvelopeCustomerRegisteredIntegrationEvent);
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Outbox Service (showcase-local, not EricksonLopez.Outbox)
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Represents a persisted outbox record.
@@ -157,9 +152,7 @@ public sealed class InMemoryOutboxService : IOutboxService
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Middleware Implementations
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// Logging middleware that wraps every event dispatch with structured log output.
@@ -231,9 +224,7 @@ public sealed class ValidationMiddleware : IEventMiddleware
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Custom IExecutionStrategy Implementation
-// ─────────────────────────────────────────────────────────────────────────────
 
 /// <summary>
 /// A custom execution strategy that executes handlers sequentially and logs each step.

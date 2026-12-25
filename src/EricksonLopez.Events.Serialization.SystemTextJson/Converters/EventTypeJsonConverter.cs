@@ -7,7 +7,7 @@ using EricksonLopez.Events.Identifiers;
 namespace EricksonLopez.Events.Serialization.SystemTextJson.Converters;
 
 /// <summary>
-/// Provides Native AOT compatible JSON conversion for <see cref="EventType"/>.
+/// Provides Native AOT compatible JSON conversion for <see cref="EventType"/>, including dictionary property keys.
 /// </summary>
 public sealed class EventTypeJsonConverter : JsonConverter<EventType>
 {
@@ -16,13 +16,25 @@ public sealed class EventTypeJsonConverter : JsonConverter<EventType>
     {
         if (reader.TokenType == JsonTokenType.Null)
         {
-            return default;
+            return EventType.Empty;
         }
 
         if (reader.TokenType == JsonTokenType.String)
         {
             var str = reader.GetString();
-            return !string.IsNullOrEmpty(str) ? new EventType(str) : default;
+            if (string.IsNullOrEmpty(str))
+            {
+                return EventType.Empty;
+            }
+
+            try
+            {
+                return new EventType(str);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new JsonException($"Invalid {nameof(EventType)} value: {ex.Message}", ex);
+            }
         }
 
         throw new JsonException($"Expected string representation for {nameof(EventType)}.");
@@ -33,5 +45,24 @@ public sealed class EventTypeJsonConverter : JsonConverter<EventType>
     {
         ArgumentNullException.ThrowIfNull(writer);
         writer.WriteStringValue(value.Value);
+    }
+
+    /// <inheritdoc />
+    public override EventType ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var raw = reader.GetString();
+        if (EventType.TryParse(raw, out var eventType))
+        {
+            return eventType;
+        }
+
+        throw new JsonException($"Expected non-empty {nameof(EventType)} property name, but got '{raw}'.");
+    }
+
+    /// <inheritdoc />
+    public override void WriteAsPropertyName(Utf8JsonWriter writer, EventType value, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WritePropertyName(value.Value);
     }
 }

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
@@ -22,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\EricksonLopez.Events\EricksonLopez.Events.csproj" />
+    <ProjectReference Include="..\..\src\EricksonLopez.Events.Serialization.SystemTextJson\EricksonLopez.Events.Serialization.SystemTextJson.csproj" />
     <ProjectReference Include="..\..\src\EricksonLopez.Events.Generators\EricksonLopez.Events.Generators.csproj" />
   </ItemGroup>
 

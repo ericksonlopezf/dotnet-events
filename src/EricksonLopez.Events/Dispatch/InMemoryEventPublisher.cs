@@ -1,43 +1,65 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
-using System.Threading;
-using System.Threading.Tasks;
-
-namespace EricksonLopez.Events.Dispatch;
-
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 using EricksonLopez.Events.Contracts;
 using EricksonLopez.Events.Diagnostics;
+
+namespace EricksonLopez.Events.Dispatch;
 
 /// <summary>
 /// Provides a lightweight in-memory event publisher and subscriber backed by a copy-on-write subscription list.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Subscriptions and publications are thread-safe. The copy-on-write strategy ensures that iterating over handlers
-/// during <c>PublishAsync</c> is not affected by concurrent calls to <see cref="Subscribe{TEvent}(IEventHandler{TEvent})"/> or <see cref="Unsubscribe{TEvent}(IEventHandler{TEvent})"/>.
+/// For dependency-injection and enterprise middleware scenarios, prefer <see cref="IEventBus"/>.
+/// <see cref="InMemoryEventPublisher"/> is intended for standalone, DI-free in-memory pub/sub scenarios.
 /// </para>
 /// <para>
-/// Handlers are invoked sequentially in subscription order. Exceptions from individual handlers propagate immediately
-/// and abort processing of remaining handlers for that publish call.
+/// Subscriptions and publications are thread-safe and compare handler instances strictly by reference identity
+/// (<see cref="object.ReferenceEquals"/>). Handlers are invoked sequentially in subscription order.
 /// </para>
 /// </remarks>
 public sealed class InMemoryEventPublisher : IEventPublisher, IEventSubscriber
 {
     private readonly ConcurrentDictionary<Type, CopyOnWriteList> _subscriptions = new();
+    private readonly AsyncLocal<int> _reentrancyDepth = new();
+    private int _maxReentrancyDepth = 10;
+
+    /// <summary>
+    /// Gets or sets the maximum allowable reentrancy depth before publication is aborted to prevent stack overflow.
+    /// </summary>
+    /// <value>
+    /// A positive integer specifying the maximum nested publish depth in call levels. The default value is <c>10</c>.
+    /// Must be greater than zero.
+    /// </value>
+    /// <exception cref="ArgumentOutOfRangeException">Assigned value is less than or equal to zero.</exception>
+    public int MaxReentrancyDepth
+    {
+        get => _maxReentrancyDepth;
+        set
+        {
+            if (value <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), "MaxReentrancyDepth must be greater than zero.");
+            }
+            _maxReentrancyDepth = value;
+        }
+    }
 
     /// <inheritdoc />
-    /// <exception cref="ArgumentNullException"><paramref name="handler"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="handler"/> is <see langword="null"/>.</exception>
     public void Subscribe<TEvent>(IEventHandler<TEvent> handler) where TEvent : IEvent
     {
         ArgumentNullException.ThrowIfNull(handler);
-        var list = _subscriptions.GetOrAdd(typeof(TEvent), _ => new CopyOnWriteList());
+        var list = _subscriptions.GetOrAdd(typeof(TEvent), static _ => new CopyOnWriteList());
         list.Add(handler);
     }
 
     /// <inheritdoc />
-    /// <exception cref="ArgumentNullException"><paramref name="handler"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="handler"/> is <see langword="null"/>.</exception>
     public void Unsubscribe<TEvent>(IEventHandler<TEvent> handler) where TEvent : IEvent
     {
         ArgumentNullException.ThrowIfNull(handler);
@@ -48,16 +70,16 @@ public sealed class InMemoryEventPublisher : IEventPublisher, IEventSubscriber
     }
 
     /// <inheritdoc />
-    /// <exception cref="ArgumentNullException"><paramref name="handler"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="handler"/> is <see langword="null"/>.</exception>
     public void Subscribe<TEvent>(IEnvelopeEventHandler<TEvent> handler) where TEvent : IEvent
     {
         ArgumentNullException.ThrowIfNull(handler);
-        var list = _subscriptions.GetOrAdd(typeof(TEvent), _ => new CopyOnWriteList());
+        var list = _subscriptions.GetOrAdd(typeof(TEvent), static _ => new CopyOnWriteList());
         list.Add(handler);
     }
 
     /// <inheritdoc />
-    /// <exception cref="ArgumentNullException"><paramref name="handler"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="handler"/> is <see langword="null"/>.</exception>
     public void Unsubscribe<TEvent>(IEnvelopeEventHandler<TEvent> handler) where TEvent : IEvent
     {
         ArgumentNullException.ThrowIfNull(handler);
@@ -67,21 +89,35 @@ public sealed class InMemoryEventPublisher : IEventPublisher, IEventSubscriber
         }
     }
 
-    private readonly AsyncLocal<int> _reentrancyDepth = new();
-
-    /// <summary>
-    /// Gets or sets the maximum allowable reentrancy depth before publication is aborted to prevent stack overflow.
-    /// The default is 10.
-    /// </summary>
-    public int MaxReentrancyDepth { get; set; } = 10;
-
     /// <inheritdoc />
-    /// <exception cref="ArgumentNullException"><paramref name="eventInstance"/> is <see langword="null"/></exception>
-    /// <exception cref="InvalidOperationException">The reentrancy depth limit was exceeded</exception>
-    public async ValueTask PublishAsync<TEvent>(TEvent eventInstance, CancellationToken cancellationToken = default)
+    /// <exception cref="ArgumentNullException"><paramref name="eventInstance"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The reentrancy depth limit was exceeded.</exception>
+    public ValueTask PublishAsync<TEvent>(TEvent eventInstance, CancellationToken cancellationToken = default)
         where TEvent : IEvent
     {
         ArgumentNullException.ThrowIfNull(eventInstance);
+        return PublishCoreAsync(explicitEnvelope: null, eventInstance, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="ArgumentNullException"><paramref name="envelope"/> or its payload is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The reentrancy depth limit was exceeded.</exception>
+    public ValueTask PublishEnvelopeAsync<TEvent>(Envelopes.IEventEnvelope<TEvent> envelope, CancellationToken cancellationToken = default)
+        where TEvent : IEvent
+    {
+        ArgumentNullException.ThrowIfNull(envelope);
+        var payload = envelope.Payload;
+        ArgumentNullException.ThrowIfNull(payload, nameof(envelope));
+        return PublishCoreAsync(envelope, payload, cancellationToken);
+    }
+
+    private async ValueTask PublishCoreAsync<TEvent>(
+        Envelopes.IEventEnvelope<TEvent>? explicitEnvelope,
+        TEvent eventInstance,
+        CancellationToken cancellationToken)
+        where TEvent : IEvent
+    {
+        cancellationToken.ThrowIfCancellationRequested();
 
         int currentDepth = _reentrancyDepth.Value;
         if (currentDepth >= MaxReentrancyDepth)
@@ -90,34 +126,29 @@ public sealed class InMemoryEventPublisher : IEventPublisher, IEventSubscriber
                 $"InMemoryEventPublisher maximum reentrancy depth limit ({MaxReentrancyDepth}) exceeded while publishing '{typeof(TEvent).Name}'. Possible cyclic event cascade.");
         }
 
-        IDisposable? contextScope = null;
-        bool isSameEvent = Context.EventContext.Current != null &&
-            (ReferenceEquals(Context.EventContext.Current.GetPayload(), eventInstance) ||
-             (Context.EventContext.Current.Id == eventInstance.Id &&
-              Context.EventContext.Current.OccurredAt == eventInstance.OccurredAt));
-
-        if (!isSameEvent)
+        Envelopes.IEventEnvelope<TEvent> activeEnvelope;
+        if (explicitEnvelope is not null)
         {
-            var metadata = Context.EventContext.Current != null
-                ? Metadata.EventMetadata.Create(
-                    correlationId: Context.EventContext.CorrelationId,
-                    causationId: Identifiers.CausationId.From(Context.EventContext.Current.Id),
-                    tenantId: Context.EventContext.TenantId,
-                    source: null,
-                    customHeaders: Context.EventContext.Current.Metadata?.CustomHeaders)
-                : Metadata.EventMetadata.Empty;
-
-            var ephemeralEnvelope = Envelopes.EventEnvelope.Create(eventInstance, metadata);
-            contextScope = Context.EventContext.SetCurrent(ephemeralEnvelope);
+            activeEnvelope = explicitEnvelope;
+        }
+        else if (Context.EventContext.Current is { } parentEnvelope)
+        {
+            var childMetadata = Metadata.EventMetadata.CreateChildFrom(parentEnvelope);
+            activeEnvelope = Envelopes.EventEnvelope.Create(eventInstance, childMetadata);
+        }
+        else
+        {
+            activeEnvelope = Envelopes.EventEnvelope.Create(eventInstance, Metadata.EventMetadata.Empty);
         }
 
+        using var contextScope = Context.EventContext.SetCurrent(activeEnvelope);
         _reentrancyDepth.Value = currentDepth + 1;
         try
         {
-            using var activity = EventsDiagnostics.StartPublishActivity(eventInstance);
+            using var activity = EventsDiagnostics.StartPublishActivity(eventInstance, activeEnvelope.Metadata);
             EventsDiagnostics.RecordEventPublished(typeof(TEvent).Name);
 
-            if (!_subscriptions.TryGetValue(typeof(TEvent), out var list))
+            if (!_subscriptions.TryGetValue(typeof(TEvent), out var list) || list.Items.Length == 0)
             {
                 return;
             }
@@ -127,13 +158,21 @@ public sealed class InMemoryEventPublisher : IEventPublisher, IEventSubscriber
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (handlers[i] is IEventHandler<TEvent> typedHandler)
+                var handlerObj = handlers[i];
+                var handlerType = handlerObj.GetType();
+                if (Context.EventContext.IsHandlerCompleted(eventInstance.Id, handlerType))
+                {
+                    continue;
+                }
+
+                if (handlerObj is IEventHandler<TEvent> typedHandler)
                 {
                     long startTimestamp = Stopwatch.GetTimestamp();
                     bool success = false;
                     try
                     {
                         await typedHandler.HandleAsync(eventInstance, cancellationToken).ConfigureAwait(false);
+                        Context.EventContext.MarkHandlerCompleted(eventInstance.Id, handlerType);
                         success = true;
                     }
                     finally
@@ -142,16 +181,17 @@ public sealed class InMemoryEventPublisher : IEventPublisher, IEventSubscriber
                         EventsDiagnostics.RecordEventHandled(typeof(TEvent).Name, elapsedMs, success);
                     }
                 }
-                else if (handlers[i] is IEnvelopeEventHandler<TEvent> envelopeHandler)
+                else if (handlerObj is IEnvelopeEventHandler<TEvent> envelopeHandler)
                 {
                     var envelope = Context.EventContext.Current as Envelopes.IEventEnvelope<TEvent>
-                        ?? Envelopes.EventEnvelope.Create(eventInstance);
+                        ?? activeEnvelope;
 
                     long startTimestamp = Stopwatch.GetTimestamp();
                     bool success = false;
                     try
                     {
                         await envelopeHandler.HandleAsync(envelope, cancellationToken).ConfigureAwait(false);
+                        Context.EventContext.MarkHandlerCompleted(eventInstance.Id, handlerType);
                         success = true;
                     }
                     finally
@@ -164,25 +204,13 @@ public sealed class InMemoryEventPublisher : IEventPublisher, IEventSubscriber
         }
         finally
         {
-            contextScope?.Dispose();
             _reentrancyDepth.Value = currentDepth;
-        }
-    }
-
-    /// <inheritdoc />
-    public async ValueTask PublishEnvelopeAsync<TEvent>(Envelopes.IEventEnvelope<TEvent> envelope, CancellationToken cancellationToken = default)
-        where TEvent : IEvent
-    {
-        ArgumentNullException.ThrowIfNull(envelope);
-        using (Context.EventContext.SetCurrent(envelope))
-        {
-            await PublishAsync(envelope.Payload, cancellationToken).ConfigureAwait(false);
         }
     }
 
     private sealed class CopyOnWriteList
     {
-        private readonly object _lock = new();
+        private readonly Lock _lock = new();
         private volatile object[] _items = Array.Empty<object>();
 
         public object[] Items => _items;
@@ -191,7 +219,7 @@ public sealed class InMemoryEventPublisher : IEventPublisher, IEventSubscriber
         {
             lock (_lock)
             {
-                if (Array.IndexOf(_items, item) >= 0)
+                if (IndexOfReference(_items, item) >= 0)
                 {
                     return;
                 }
@@ -207,8 +235,11 @@ public sealed class InMemoryEventPublisher : IEventPublisher, IEventSubscriber
         {
             lock (_lock)
             {
-                int index = Array.IndexOf(_items, item);
-                if (index < 0) return;
+                int index = IndexOfReference(_items, item);
+                if (index < 0)
+                {
+                    return;
+                }
 
                 if (_items.Length == 1)
                 {
@@ -222,9 +253,18 @@ public sealed class InMemoryEventPublisher : IEventPublisher, IEventSubscriber
                 _items = newArray;
             }
         }
+
+        private static int IndexOfReference(object[] array, object target)
+        {
+            for (int i = 0; i < array.Length; i++)
+            {
+                if (ReferenceEquals(array[i], target))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
     }
 }
-
-
-
-

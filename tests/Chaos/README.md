@@ -4,7 +4,7 @@
 This directory indexes chaos injection scenarios for `EricksonLopez.Events`, including randomized handler latencies, transient exceptions, abrupt cancellation token triggers, and burst publishing traffic.
 
 ## Test Suites & Locations
-- [AdversarialChaosAndFailureInjectionTests.cs](file:///d:/DevData/ericksonlopez.dev/dotnet-events/tests/EricksonLopez.Events.UnitTests/Adversarial/Reliability/AdversarialChaosAndFailureInjectionTests.cs)
+- [AdversarialChaosAndFailureInjectionTests.cs](../EricksonLopez.Events.UnitTests/Adversarial/Reliability/AdversarialChaosAndFailureInjectionTests.cs)
   - `Chaos_RandomHandlerFailures_EnsuresDeterministicErrorHandling`: Randomly injects failures across 50 simulated handlers, verifying pipeline consistency.
   - `Chaos_RandomCancellation_EnsuresCleanCancellation`: Injects cancellation at non-deterministic checkpoints across the dispatch pipeline.
   - `Chaos_BurstTraffic_ZeroMemoryLeak`: Injects 1,000 bursts of asynchronous events with concurrent registration checks.

@@ -13,6 +13,7 @@ using EricksonLopez.Events.Dispatch;
 using EricksonLopez.Events.Envelopes;
 using EricksonLopez.Events.Identifiers;
 using EricksonLopez.Events.Metadata;
+using EricksonLopez.Events.Serialization.SystemTextJson;
 using EricksonLopez.Events.Serialization.SystemTextJson.Converters;
 
 [EventName("sample.user-onboarded")]
@@ -23,6 +24,14 @@ public sealed record UserOnboardedIntegrationEvent(
     string UserId,
     string Email,
     DateTimeOffset OccurredAt) : IIntegrationEvent;
+
+[EventName("sample.telemetry-ping")]
+[EventVersion(1)]
+[EventSource("telemetry-service")]
+public readonly record struct TelemetryPingStructEvent(
+    EventId Id,
+    int LatencyMs,
+    DateTimeOffset OccurredAt) : IEvent;
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -46,6 +55,8 @@ public sealed record UserOnboardedIntegrationEvent(
 [JsonSerializable(typeof(EventMetadata))]
 [JsonSerializable(typeof(UserOnboardedIntegrationEvent))]
 [JsonSerializable(typeof(EventEnvelope<UserOnboardedIntegrationEvent>))]
+[JsonSerializable(typeof(TelemetryPingStructEvent))]
+[JsonSerializable(typeof(EventEnvelope<TelemetryPingStructEvent>))]
 internal sealed partial class AppJsonContext : JsonSerializerContext
 {
 }
@@ -61,7 +72,7 @@ public static class Program
         // 1. Create event with Guid v7 EventId
         var eventId = EventId.New();
         var now = DateTimeOffset.UtcNow;
-        var @event = new UserOnboardedIntegrationEvent(eventId, "usr_9981", "developer@ericksonlopez.dev", now);
+        var @event = new UserOnboardedIntegrationEvent(eventId, "usr_9981", "developer@example.com", now);
 
         Console.WriteLine($"[1] Created EventId: {@event.Id} (Guid v7 Version: {@event.Id.Value.Version})");
 
@@ -81,13 +92,18 @@ public static class Program
         Console.WriteLine($"[3] Wrapped in EventEnvelope (Type: '{envelope.Type}', Version: {envelope.Version})");
 
         // 4. AOT JSON Serialization using AppJsonContext JsonTypeInfo
-        var json = JsonSerializer.Serialize(envelope, AppJsonContext.Default.EventEnvelopeUserOnboardedIntegrationEvent);
+        var aotOptions = new JsonSerializerOptions { WriteIndented = true }.AddEventsConverters();
+        var aotContext = new AppJsonContext(aotOptions);
+        var json = JsonSerializer.Serialize(envelope, aotContext.EventEnvelopeUserOnboardedIntegrationEvent);
         Console.WriteLine("\n[4] Serialized EventEnvelope JSON (AOT-Safe):");
         Console.WriteLine(json);
 
-        // 5. AOT JSON Deserialization using AppJsonContext JsonTypeInfo
-        var deserialized = JsonSerializer.Deserialize(json, AppJsonContext.Default.EventEnvelopeUserOnboardedIntegrationEvent);
-        if (deserialized is null || deserialized.Id != eventId)
+        // 5. AOT JSON Deserialization using AppJsonContext JsonTypeInfo (class & readonly record struct)
+        var deserialized = JsonSerializer.Deserialize(json, aotContext.EventEnvelopeUserOnboardedIntegrationEvent);
+        var structEnvelope = EventEnvelope.Create(new TelemetryPingStructEvent(EventId.New(), 12, now), metadata);
+        var structJson = JsonSerializer.Serialize(structEnvelope, aotContext.EventEnvelopeTelemetryPingStructEvent);
+        var deserializedStruct = JsonSerializer.Deserialize(structJson, aotContext.EventEnvelopeTelemetryPingStructEvent);
+        if (deserialized is null || deserialized.Id != eventId || deserializedStruct is null || deserializedStruct.Payload.LatencyMs != 12)
         {
             Console.ForegroundColor = ConsoleColor.Red;
             Console.WriteLine("\n[FAIL] Deserialization check failed!");

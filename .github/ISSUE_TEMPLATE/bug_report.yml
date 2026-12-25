@@ -28,8 +28,7 @@ body:
       label: Target Framework
       options:
         - .NET 10.0
-        - .NET 9.0
-        - .NET 8.0
+        - .NET Standard 2.0 (Generators / Analyzers)
     validations:
       required: true
   - type: checkboxes

@@ -4,20 +4,21 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Diagnostics.CodeAnalysis;
+using EricksonLopez.Events.Context;
 using EricksonLopez.Events.Contracts;
+using EricksonLopez.Events.Envelopes;
+using EricksonLopez.Events.Metadata;
 
 namespace EricksonLopez.Events.Testing;
 
 /// <summary>
-/// Provides an in-memory fake event publisher for testing event emission, verifying assertions, and inspecting published events.
+/// Provides an in-memory fake event bus and publisher for testing event emission, verifying assertions, and inspecting published events and envelopes.
 /// </summary>
-[ExcludeFromCodeCoverage(Justification = "Testing harness infrastructure provided for consumer applications")]
-public sealed class FakeEventPublisher : IEventPublisher
+public sealed class FakeEventPublisher : IEventBus
 {
     private readonly List<IEvent> _publishedEvents = new();
-    private readonly List<EricksonLopez.Events.Envelopes.IEventEnvelope> _publishedEnvelopes = new();
-    private readonly object _lock = new();
+    private readonly List<IEventEnvelope> _publishedEnvelopes = new();
+    private readonly Lock _lock = new();
     private Exception? _simulatedException;
     private int _simulatedFailureCount;
 
@@ -38,7 +39,7 @@ public sealed class FakeEventPublisher : IEventPublisher
     /// <summary>
     /// Gets a read-only list of all published event envelopes in chronological order.
     /// </summary>
-    public IReadOnlyList<EricksonLopez.Events.Envelopes.IEventEnvelope> PublishedEnvelopes
+    public IReadOnlyList<IEventEnvelope> PublishedEnvelopes
     {
         get
         {
@@ -64,12 +65,17 @@ public sealed class FakeEventPublisher : IEventPublisher
     }
 
     /// <inheritdoc />
-    /// <exception cref="ArgumentNullException"><paramref name="eventInstance"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="eventInstance"/> is <see langword="null"/>.</exception>
     public ValueTask PublishAsync<TEvent>(TEvent eventInstance, CancellationToken cancellationToken = default)
         where TEvent : IEvent
     {
         ArgumentNullException.ThrowIfNull(eventInstance);
         cancellationToken.ThrowIfCancellationRequested();
+
+        var metadata = EventContext.Current is { } parent
+            ? EventMetadata.CreateChildFrom(parent)
+            : EventMetadata.Empty;
+        var envelope = EventEnvelope.Create(eventInstance, metadata);
 
         lock (_lock)
         {
@@ -79,6 +85,7 @@ public sealed class FakeEventPublisher : IEventPublisher
                 throw _simulatedException!;
             }
 
+            _publishedEnvelopes.Add(envelope);
             _publishedEvents.Add(eventInstance);
         }
 
@@ -86,10 +93,13 @@ public sealed class FakeEventPublisher : IEventPublisher
     }
 
     /// <inheritdoc />
-    public ValueTask PublishEnvelopeAsync<TEvent>(EricksonLopez.Events.Envelopes.IEventEnvelope<TEvent> envelope, CancellationToken cancellationToken = default)
+    /// <exception cref="ArgumentNullException"><paramref name="envelope"/> or its payload is <see langword="null"/>.</exception>
+    public ValueTask PublishEnvelopeAsync<TEvent>(IEventEnvelope<TEvent> envelope, CancellationToken cancellationToken = default)
         where TEvent : IEvent
     {
         ArgumentNullException.ThrowIfNull(envelope);
+        var payload = envelope.Payload;
+        ArgumentNullException.ThrowIfNull(payload, nameof(envelope));
         cancellationToken.ThrowIfCancellationRequested();
 
         lock (_lock)
@@ -101,7 +111,7 @@ public sealed class FakeEventPublisher : IEventPublisher
             }
 
             _publishedEnvelopes.Add(envelope);
-            _publishedEvents.Add(envelope.Payload);
+            _publishedEvents.Add(payload);
         }
 
         return ValueTask.CompletedTask;
@@ -111,9 +121,9 @@ public sealed class FakeEventPublisher : IEventPublisher
     /// Simulates a failure on subsequent publish attempts by throwing the specified exception.
     /// </summary>
     /// <param name="exception">The exception to throw.</param>
-    /// <param name="failureCount">The number of subsequent publishes that should fail. The default is 1.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="exception"/> is <see langword="null"/></exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="failureCount"/> is less than or equal to zero</exception>
+    /// <param name="failureCount">The number of subsequent publishes that should fail. The default value is <c>1</c>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="exception"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="failureCount"/> is less than or equal to zero.</exception>
     public void SimulateFailure(Exception exception, int failureCount = 1)
     {
         ArgumentNullException.ThrowIfNull(exception);
@@ -156,7 +166,7 @@ public sealed class FakeEventPublisher : IEventPublisher
     /// <typeparam name="TEvent">The type of the event to filter by.</typeparam>
     /// <param name="predicate">The filter predicate to apply to published events.</param>
     /// <returns>A read-only list of matching events.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="predicate"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="predicate"/> is <see langword="null"/>.</exception>
     public IReadOnlyList<TEvent> GetEvents<TEvent>(Func<TEvent, bool> predicate) where TEvent : IEvent
     {
         ArgumentNullException.ThrowIfNull(predicate);
@@ -179,7 +189,7 @@ public sealed class FakeEventPublisher : IEventPublisher
     /// </summary>
     /// <typeparam name="TEvent">The type of the event to retrieve.</typeparam>
     /// <returns>The single published event instance.</returns>
-    /// <exception cref="InvalidOperationException">No event or more than one event of the specified type was published</exception>
+    /// <exception cref="InvalidOperationException">No event or more than one event of the specified type was published.</exception>
     public TEvent GetSingleEvent<TEvent>() where TEvent : IEvent
     {
         lock (_lock)
@@ -202,7 +212,7 @@ public sealed class FakeEventPublisher : IEventPublisher
     /// </summary>
     /// <typeparam name="TEvent">The expected event type.</typeparam>
     /// <returns>The current fake publisher instance for chaining.</returns>
-    /// <exception cref="InvalidOperationException">No event of the specified type was published</exception>
+    /// <exception cref="InvalidOperationException">No event of the specified type was published.</exception>
     public FakeEventPublisher ShouldHavePublished<TEvent>() where TEvent : IEvent
     {
         lock (_lock)
@@ -222,8 +232,8 @@ public sealed class FakeEventPublisher : IEventPublisher
     /// <typeparam name="TEvent">The expected event type.</typeparam>
     /// <param name="predicate">The predicate to match against.</param>
     /// <returns>The current fake publisher instance for chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="predicate"/> is <see langword="null"/></exception>
-    /// <exception cref="InvalidOperationException">No event of the specified type matching the predicate was published</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="predicate"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No event of the specified type matching the predicate was published.</exception>
     public FakeEventPublisher ShouldHavePublished<TEvent>(Func<TEvent, bool> predicate) where TEvent : IEvent
     {
         ArgumentNullException.ThrowIfNull(predicate);
@@ -252,7 +262,7 @@ public sealed class FakeEventPublisher : IEventPublisher
     /// </summary>
     /// <typeparam name="TEvent">The event type.</typeparam>
     /// <returns>The current fake publisher instance for chaining.</returns>
-    /// <exception cref="InvalidOperationException">One or more events of the specified type were published</exception>
+    /// <exception cref="InvalidOperationException">One or more events of the specified type were published.</exception>
     public FakeEventPublisher ShouldNotHavePublished<TEvent>() where TEvent : IEvent
     {
         lock (_lock)
@@ -272,8 +282,8 @@ public sealed class FakeEventPublisher : IEventPublisher
     /// <typeparam name="TEvent">The event type.</typeparam>
     /// <param name="predicate">The predicate to check.</param>
     /// <returns>The current fake publisher instance for chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="predicate"/> is <see langword="null"/></exception>
-    /// <exception cref="InvalidOperationException">One or more events of the specified type matching the predicate were published</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="predicate"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">One or more events of the specified type matching the predicate were published.</exception>
     public FakeEventPublisher ShouldNotHavePublished<TEvent>(Func<TEvent, bool> predicate) where TEvent : IEvent
     {
         ArgumentNullException.ThrowIfNull(predicate);
@@ -302,8 +312,8 @@ public sealed class FakeEventPublisher : IEventPublisher
     /// <typeparam name="TEvent">The event type.</typeparam>
     /// <param name="expectedCount">The expected number of published events.</param>
     /// <returns>The current fake publisher instance for chaining.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="expectedCount"/> is negative</exception>
-    /// <exception cref="InvalidOperationException">The actual count of published events does not match <paramref name="expectedCount"/></exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="expectedCount"/> is negative.</exception>
+    /// <exception cref="InvalidOperationException">The actual count of published events does not match <paramref name="expectedCount"/>.</exception>
     public FakeEventPublisher ShouldHavePublishedCount<TEvent>(int expectedCount) where TEvent : IEvent
     {
         if (expectedCount < 0)

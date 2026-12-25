@@ -1,11 +1,12 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using EricksonLopez.Events.Bus.Diagnostics;
-using EricksonLopez.Events.Contracts;
 using EricksonLopez.Events.Context;
+using EricksonLopez.Events.Contracts;
 using EricksonLopez.Events.Dispatch;
 using EricksonLopez.Events.Envelopes;
 using EricksonLopez.Events.Identifiers;
@@ -16,15 +17,31 @@ using Xunit;
 
 namespace EricksonLopez.Events.UnitTests;
 
+/// <summary>
+/// Represents a test event for enterprise coverage expansion tests.
+/// </summary>
 public sealed record CoverageTestEvent : IEvent
 {
+    /// <summary>
+    /// Gets the unique identifier of the event.
+    /// </summary>
     public EventId Id { get; init; } = EventId.New();
+
+    /// <summary>
+    /// Gets the timestamp when the event occurred.
+    /// </summary>
     public DateTimeOffset OccurredAt { get; init; } = DateTimeOffset.UtcNow;
 }
 
+/// <summary>
+/// Provides a dummy event subscriber for coverage testing.
+/// </summary>
 public sealed class DummyEventSubscriber : IEventSubscriber
 {
+    /// <inheritdoc />
     public void Subscribe<TEvent>(IEventHandler<TEvent> handler) where TEvent : IEvent { }
+
+    /// <inheritdoc />
     public void Unsubscribe<TEvent>(IEventHandler<TEvent> handler) where TEvent : IEvent { }
 }
 

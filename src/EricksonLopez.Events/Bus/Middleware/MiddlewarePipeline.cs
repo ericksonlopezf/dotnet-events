@@ -20,7 +20,7 @@ public static class MiddlewarePipeline
     /// <param name="middlewares">The collection of middleware instances to chain.</param>
     /// <param name="terminal">The terminal execution delegate that dispatches to handlers.</param>
     /// <returns>A composed <see cref="EventMiddlewareDelegate{TEvent}"/> pipeline delegate.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="terminal"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="terminal"/> is <see langword="null"/>.</exception>
     public static EventMiddlewareDelegate<TEvent> Build<TEvent>(
         IReadOnlyList<IEventMiddleware> middlewares,
         EventMiddlewareDelegate<TEvent> terminal)

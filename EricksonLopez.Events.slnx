@@ -3,6 +3,7 @@
     <Project Path="benchmarks/EricksonLopez.Events.Benchmarks/EricksonLopez.Events.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/EricksonLopez.Events.Showcase/EricksonLopez.Events.Showcase.csproj" />
     <Project Path="samples/NativeAotSample/NativeAotSample.csproj" />
   </Folder>
   <Folder Name="/samples/ECommerce.Sample/">
@@ -21,6 +22,15 @@
     <Project Path="src/EricksonLopez.Events/EricksonLopez.Events.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Performance/EricksonLopez.Events.Performance.Tests.csproj" />
+    <Project Path="tests/Aot/EricksonLopez.Events.Aot.Tests.csproj" />
+    <Project Path="tests/Integration/EricksonLopez.Events.Integration.Tests.csproj" />
+    <Project Path="tests/Concurrency/EricksonLopez.Events.Concurrency.Tests.csproj" />
+    <Project Path="tests/Chaos/EricksonLopez.Events.Chaos.Tests.csproj" />
+    <Project Path="tests/Security/EricksonLopez.Events.Security.Tests.csproj" />
+    <Project Path="tests/Reliability/EricksonLopez.Events.Reliability.Tests.csproj" />
+    <Project Path="tests/Fuzzing/EricksonLopez.Events.Fuzzing.Tests.csproj" />
+    <Project Path="tests/Api/EricksonLopez.Events.Api.Tests.csproj" />
     <Project Path="tests/EricksonLopez.Events.ArchitectureTests/EricksonLopez.Events.ArchitectureTests.csproj" />
     <Project Path="tests/EricksonLopez.Events.CloudEvents.Tests/EricksonLopez.Events.CloudEvents.Tests.csproj" />
     <Project Path="tests/EricksonLopez.Events.Generators.Tests/EricksonLopez.Events.Generators.Tests.csproj" />

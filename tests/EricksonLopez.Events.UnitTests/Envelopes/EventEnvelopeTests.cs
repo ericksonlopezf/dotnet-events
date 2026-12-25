@@ -111,7 +111,7 @@ public sealed class EventEnvelopeTests
     [Fact]
     public void EventEnvelope_Constructor_WithNullPayload_ShouldThrowArgumentNullException()
     {
-        Action act = () => new EventEnvelope<PlainEvent>(
+        Action act = () => _ = new EventEnvelope<PlainEvent>(
             EventId.New(),
             EventType.From("test"),
             EventVersion.V1,

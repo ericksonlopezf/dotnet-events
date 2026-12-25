@@ -1,14 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework></TargetFramework>
-    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
-    <Description>System.Text.Json Native AOT converters and serialization adapters for EricksonLopez.Events.</Description>
-    <PackageTags>$(CommonPackageTags);serialization;system-text-json;json;json-converter;envelope;guid-v7</PackageTags>
+    <TargetFramework>net10.0</TargetFramework>
+    <Description>System.Text.Json Native AOT converters and polymorphic serialization adapters for EricksonLopez.Events.</Description>
+    <PackageTags>$(CommonPackageTags);serialization;system-text-json;json;json-converter;envelope;uuidv7</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\EricksonLopez.Events\EricksonLopez.Events.csproj" />
+    <ProjectReference Include="..\EricksonLopez.Events.Contracts\EricksonLopez.Events.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

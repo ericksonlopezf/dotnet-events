@@ -27,7 +27,7 @@ public sealed class AttributesAndExceptionsTests
     [InlineData("   ")]
     public void EventNameAttribute_InvalidName_ShouldThrow(string? invalid)
     {
-        Action act = () => new EventNameAttribute(invalid!);
+        Action act = () => _ = new EventNameAttribute(invalid!);
         act.Should().Throw<ArgumentException>();
     }
 
@@ -43,7 +43,7 @@ public sealed class AttributesAndExceptionsTests
     [Fact]
     public void EventVersionAttribute_ZeroVersion_ShouldThrow()
     {
-        Action act = () => new EventVersionAttribute(0u);
+        Action act = () => _ = new EventVersionAttribute(0u);
         act.Should().Throw<ArgumentOutOfRangeException>()
             .WithMessage("*Version must be greater than or equal to 1.*");
     }
@@ -62,12 +62,12 @@ public sealed class AttributesAndExceptionsTests
     [InlineData("   ")]
     public void EventSourceAttribute_InvalidSource_ShouldThrow(string? invalid)
     {
-        Action act = () => new EventSourceAttribute(invalid!);
+        Action act = () => _ = new EventSourceAttribute(invalid!);
         act.Should().Throw<ArgumentException>();
     }
 
     [Fact]
-    public void EventValidationException_ShouldInitializeWithMessageAndInner()
+    public void EventValidationException_MessageAndInner_InitializesProperties()
     {
         var ex1 = new EventValidationException("Invalid event payload");
         ex1.Message.Should().Be("Invalid event payload");
@@ -79,7 +79,7 @@ public sealed class AttributesAndExceptionsTests
     }
 
     [Fact]
-    public void EventTypeNotFoundException_ShouldInitializeWithEventType()
+    public void EventTypeNotFoundException_EventType_InitializesPropertyAndMessage()
     {
         var eventType = EventType.From("orders.missing");
         var ex = new EventTypeNotFoundException(eventType);

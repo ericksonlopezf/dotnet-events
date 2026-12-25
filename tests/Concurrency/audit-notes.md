@@ -1,9 +1,9 @@
-# Concurrency Tests — Audit-Generated
+# Concurrency Tests
 
-This directory contains concurrency regression tests identified during the MEGA-AUDIT.
+This directory contains concurrency regression tests for event bus and registry invariants.
 
 ## Status
-Tests are designed (stubs) — implementation required per remediation plan EVT-HIGH-001 and EVT-HIGH-003.
+Tests are designed (stubs) - implementation required per remediation plan EVT-HIGH-001 and EVT-HIGH-003.
 
 ## Required Tests
 

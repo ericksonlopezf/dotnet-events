@@ -32,6 +32,7 @@ public sealed class EventBusTests
     public sealed record CascadeEvent(int Depth, EventId Id, DateTimeOffset OccurredAt) : IEvent;
 
     public sealed class SampleHandler;
+    public sealed class SampleHandler2;
 
     [Theory]
     [InlineData(0, "registry")]
@@ -193,7 +194,9 @@ public sealed class EventBusTests
         var registry = new HandlerRegistry();
         var sp = Substitute.For<IServiceProvider>();
         var handlerInstance = new SampleHandler();
+        var handlerInstance2 = new SampleHandler2();
         sp.GetService(typeof(SampleHandler)).Returns(handlerInstance);
+        sp.GetService(typeof(SampleHandler2)).Returns(handlerInstance2);
 
         var executionLog = new List<string>();
         var desc1 = new HandlerDescriptor(typeof(SampleHandler), typeof(object), async (_, _, ct) =>
@@ -201,7 +204,7 @@ public sealed class EventBusTests
             await Task.Delay(10, ct).ConfigureAwait(false);
             executionLog.Add("h1");
         });
-        var desc2 = new HandlerDescriptor(typeof(SampleHandler), typeof(object), (_, _, _) =>
+        var desc2 = new HandlerDescriptor(typeof(SampleHandler2), typeof(object), (_, _, _) =>
         {
             executionLog.Add("h2");
             return ValueTask.CompletedTask;
@@ -229,7 +232,9 @@ public sealed class EventBusTests
         var registry = new HandlerRegistry();
         var sp = Substitute.For<IServiceProvider>();
         var handlerInstance = new SampleHandler();
+        var handlerInstance2 = new SampleHandler2();
         sp.GetService(typeof(SampleHandler)).Returns(handlerInstance);
+        sp.GetService(typeof(SampleHandler2)).Returns(handlerInstance2);
 
         var h1Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var h2Started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -246,7 +251,7 @@ public sealed class EventBusTests
             await releaseH1.Task.ConfigureAwait(false);
             lock (lockObj) { completedHandlers.Add("h1"); }
         });
-        var desc2 = new HandlerDescriptor(typeof(SampleHandler), typeof(object), async (_, _, ct) =>
+        var desc2 = new HandlerDescriptor(typeof(SampleHandler2), typeof(object), async (_, _, ct) =>
         {
             h2Started.TrySetResult();
             // Await until h1 has started concurrently, proving simultaneous execution
@@ -326,6 +331,7 @@ public sealed class EventBusTests
         registry.Register(typeof(SampleBusEvent), desc);
 
         var logger = Substitute.For<ILogger<EventBus>>();
+        logger.IsEnabled(Arg.Any<LogLevel>()).Returns(true);
         var options = new EventBusOptions();
         var bus = new EventBus(registry, sp, options, null, logger);
 
@@ -336,12 +342,16 @@ public sealed class EventBusTests
         AssertPublishActivityFailed(activityScope, "Handler crash", typeof(InvalidOperationException));
 
         // Verify specific logger call and message
-        logger.Received(1).Log(
-            LogLevel.Error,
-            Arg.Any<Microsoft.Extensions.Logging.EventId>(),
-            Arg.Is<object>(o => o.ToString()!.Contains("Error occurred while dispatching event") && o.ToString()!.Contains(nameof(SampleBusEvent))),
-            Arg.Is<Exception>(e => e.Message == "Handler crash"),
-            Arg.Any<Func<object, Exception?, string>>());
+        var logCalls = logger.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log))
+            .ToList();
+        logCalls.Should().ContainSingle(c =>
+            (LogLevel)c.GetArguments()[0]! == LogLevel.Error &&
+            c.GetArguments()[2] != null &&
+            c.GetArguments()[2]!.ToString()!.Contains("Error occurred while dispatching event") &&
+            c.GetArguments()[2]!.ToString()!.Contains(nameof(SampleBusEvent)) &&
+            c.GetArguments()[3] is Exception &&
+            ((Exception)c.GetArguments()[3]!).Message == "Handler crash");
 
         meterScope.LongMeasurements.Should().ContainSingle(m =>
             m.InstrumentName == "eventbus.events.failed" &&
@@ -389,6 +399,7 @@ public sealed class EventBusTests
         var registry = new HandlerRegistry();
         var sp = Substitute.For<IServiceProvider>();
         var logger = Substitute.For<ILogger<EricksonLopez.Events.Bus.Execution.SequentialExecutionStrategy>>();
+        logger.IsEnabled(Arg.Any<LogLevel>()).Returns(true);
         sp.GetService(typeof(ILogger<EricksonLopez.Events.Bus.Execution.SequentialExecutionStrategy>)).Returns(logger);
         sp.GetService(typeof(SampleHandler)).Returns((object?)null);
 
@@ -407,14 +418,14 @@ public sealed class EventBusTests
         await bus.PublishAsync(evt);
 
         invoked.Should().BeFalse();
-        logger.Received(1).Log(
-            LogLevel.Warning,
-            Arg.Any<Microsoft.Extensions.Logging.EventId>(),
-            Arg.Is<object>(state => state != null &&
-                                    state.ToString()!.Contains(typeof(SampleHandler).FullName!) &&
-                                    state.ToString()!.Contains(nameof(SampleBusEvent))),
-            Arg.Any<Exception?>(),
-            Arg.Any<Func<object, Exception?, string>>());
+        var logCalls = logger.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log))
+            .ToList();
+        logCalls.Should().ContainSingle(c =>
+            (LogLevel)c.GetArguments()[0]! == LogLevel.Warning &&
+            c.GetArguments()[2] != null &&
+            c.GetArguments()[2]!.ToString()!.Contains(typeof(SampleHandler).FullName!) &&
+            c.GetArguments()[2]!.ToString()!.Contains(nameof(SampleBusEvent)));
     }
 
     [Fact]
@@ -423,6 +434,7 @@ public sealed class EventBusTests
         var registry = new HandlerRegistry();
         var sp = Substitute.For<IServiceProvider>();
         var logger = Substitute.For<ILogger<EricksonLopez.Events.Bus.Execution.ParallelExecutionStrategy>>();
+        logger.IsEnabled(Arg.Any<LogLevel>()).Returns(true);
         sp.GetService(typeof(ILogger<EricksonLopez.Events.Bus.Execution.ParallelExecutionStrategy>)).Returns(logger);
         sp.GetService(typeof(SampleHandler)).Returns((object?)null);
 
@@ -432,7 +444,7 @@ public sealed class EventBusTests
             invoked = true;
             return ValueTask.CompletedTask;
         });
-        var desc2 = new HandlerDescriptor(typeof(SampleHandler), typeof(object), (_, _, _) =>
+        var desc2 = new HandlerDescriptor(typeof(SampleHandler2), typeof(object), (_, _, _) =>
         {
             invoked = true;
             return ValueTask.CompletedTask;
@@ -447,14 +459,15 @@ public sealed class EventBusTests
         await bus.PublishAsync(evt);
 
         invoked.Should().BeFalse();
-        logger.Received(2).Log(
-            LogLevel.Warning,
-            Arg.Any<Microsoft.Extensions.Logging.EventId>(),
-            Arg.Is<object>(state => state != null &&
-                                    state.ToString()!.Contains(typeof(SampleHandler).FullName!) &&
-                                    state.ToString()!.Contains(nameof(SampleBusEvent))),
-            Arg.Any<Exception?>(),
-            Arg.Any<Func<object, Exception?, string>>());
+        var logCalls = logger.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == nameof(ILogger.Log))
+            .Where(c =>
+                (LogLevel)c.GetArguments()[0]! == LogLevel.Warning &&
+                c.GetArguments()[2] != null &&
+                c.GetArguments()[2]!.ToString()!.Contains("SampleHandler") &&
+                c.GetArguments()[2]!.ToString()!.Contains(nameof(SampleBusEvent)))
+            .ToList();
+        logCalls.Should().HaveCount(2);
     }
 
     [Fact]
@@ -490,7 +503,9 @@ public sealed class EventBusTests
         var registry = new HandlerRegistry();
         var sp = Substitute.For<IServiceProvider>();
         var handlerInstance = new SampleHandler();
+        var handlerInstance2 = new SampleHandler2();
         sp.GetService(typeof(SampleHandler)).Returns(handlerInstance);
+        sp.GetService(typeof(SampleHandler2)).Returns(handlerInstance2);
 
         using var cts = new CancellationTokenSource();
 
@@ -500,7 +515,7 @@ public sealed class EventBusTests
             cts.Cancel();
             ct.ThrowIfCancellationRequested();
         });
-        var desc2 = new HandlerDescriptor(typeof(SampleHandler), typeof(object), async (_, _, ct) =>
+        var desc2 = new HandlerDescriptor(typeof(SampleHandler2), typeof(object), async (_, _, ct) =>
         {
             await Task.Delay(50, ct);
         });

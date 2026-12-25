@@ -1,21 +1,6 @@
 # Copyright © Erickson Lopez. MIT License.
 name: Publish NuGet
 
-# ─── Triggers ─────────────────────────────────────────────────────────────────
-# 1. Automatic: Triggered by Release Please when a release PR is merged.
-#    The workflow_dispatch input 'version' will be set to the new SemVer.
-# 2. Manual: Also triggered by pushing a 'v*.*.*' tag manually (legacy support).
-# 3. Manual dispatch: Via GitHub UI for debugging.
-#
-# Automatic versioning flow:
-#   Commit with Conventional prefix (e.g. 'feat:') →
-#   release-please.yml creates/updates Release PR →
-#   Maintainer merges Release PR →
-#   release-please creates GitHub Release + tag vX.Y.Z →
-#   release-please triggers this workflow via workflow_dispatch →
-#   Pack → Sign → Attest → Publish to NuGet.org
-# ─────────────────────────────────────────────────────────────────────────────────
-
 on:
   push:
     tags:
@@ -23,83 +8,145 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to publish (e.g. 1.2.3 — without 'v' prefix)"
+        description: "Version to publish (e.g. 3.0.0 — without 'v' prefix)"
         required: false
         type: string
+
+permissions:
+  contents: read
 
 env:
   DOTNET_NOLOGO: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
 
+concurrency:
+  group: publish-nuget-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  publish:
-    name: Pack & Publish
+  mutation-gate-check:
+    name: Verify Mutation Quality Gate
     runs-on: ubuntu-latest
     permissions:
-      id-token: write        # Required for Sigstore OIDC attestation
-      contents: write        # Required for GitHub Release creation
-      attestations: write    # Required for actions/attest-build-provenance
-      statuses: read         # Required to query commit statuses for Stryker quality gate
-      actions: read          # Required to query workflow runs for Stryker quality gate
-
+      contents: read
+      statuses: read
+      actions: read
+    outputs:
+      needs_stryker: ${{ steps.check.outputs.needs_stryker }}
+      can_proceed: ${{ steps.check.outputs.can_proceed }}
+      evaluated_commit: ${{ steps.check.outputs.evaluated_commit }}
+      mutation_score: ${{ steps.check.outputs.mutation_score }}
+      run_all: ${{ steps.check.outputs.run_all }}
+      base_ref: ${{ steps.check.outputs.base_ref }}
     steps:
       - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      # ─── Resolve version ──────────────────────────────────────────────────────
-      - name: Resolve version
-        id: version
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          if [ -n "$INPUT_VERSION" ]; then
-            echo "VERSION=$INPUT_VERSION" >> $GITHUB_OUTPUT
-            echo "Resolved version from workflow_dispatch input: $INPUT_VERSION"
-          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-            echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
-            echo "Resolved version from git tag: $VERSION"
-          else
-            VERSION=$(grep -oP '(?<=<VersionPrefix>)[^<]+' Directory.Build.props || echo "1.0.0")
-            echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
-            echo "Resolved version from Directory.Build.props: $VERSION"
-          fi
-
-      # ─── Validate Stryker Mutation Testing Quality Gate ───────────────────────
-      - name: Validate Stryker Mutation Quality Gate
-        id: mutation-gate
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+      - name: Evaluate Mutation Quality Gate on main
+        id: check
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const verifyMutationGate = require('./scripts/verify-mutation-gate.js');
             await verifyMutationGate({ github, context, core });
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
-        with:
-          dotnet-version: "10.0.x"
+  stryker-gate:
+    name: Run Stryker Mutation Gate (Conditional)
+    needs: mutation-gate-check
+    if: needs.mutation-gate-check.outputs.needs_stryker == 'true'
+    permissions:
+      contents: read
+      statuses: write
+      actions: read
+    uses: ./.github/workflows/mutation-testing.yml
+    with:
+      mutation-level: "Standard"
+      run-all: ${{ needs.mutation-gate-check.outputs.run_all != 'false' }}
+      base-ref: ${{ needs.mutation-gate-check.outputs.base_ref || 'origin/main' }}
+      head-ref: ${{ github.sha }}
+    secrets: inherit
 
-      # ─── Strong Name key ──────────────────────────────────────────────────────
-      - name: Restore Strong Name key
+  build-and-pack:
+    name: Build, Test & Pack Signed Artifacts
+    needs: [mutation-gate-check, stryker-gate]
+    if: |
+      always() &&
+      (needs.mutation-gate-check.result == 'success') &&
+      (
+        (needs.mutation-gate-check.outputs.needs_stryker == 'false' && needs.mutation-gate-check.outputs.can_proceed == 'true') ||
+        (needs.mutation-gate-check.outputs.needs_stryker == 'true' && needs.stryker-gate.result == 'success')
+      )
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.VERSION }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Resolve and validate SemVer version
+        id: version
         env:
-          SNK_KEY: ${{ secrets.SNK_KEY }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if [ -n "$SNK_KEY" ]; then
-            echo "$SNK_KEY" | tr -d '\n\r ' | base64 --decode > EricksonLopez.Events.snk
-            echo "Strong Name key restored from secret."
+          if [ -n "$INPUT_VERSION" ]; then
+            VERSION="$INPUT_VERSION"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
           else
-            echo "SNK_KEY secret not set — building without strong name signing."
+            VERSION=$(grep -oP '(?<=<VersionPrefix>)[^<]+' Directory.Build.props || true)
+            if [ -z "$VERSION" ]; then
+              echo "::error::Failed to resolve VersionPrefix from Directory.Build.props"
+              exit 1
+            fi
           fi
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid SemVer version string '$VERSION'"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved validated version: $VERSION"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+
+      - name: Run Governance Compliance Gate
+        shell: pwsh
+        run: ./scripts/verify-compliance.ps1
+
+      - name: Verify repository Strong Name keypair
+        shell: pwsh
+        run: |
+          $snkPath = Join-Path (Get-Location) "EricksonLopez.snk"
+          if (-not (Test-Path $snkPath)) {
+            Write-Error "Missing EricksonLopez.snk in repository root."
+            exit 1
+          }
+          $bytes = [System.IO.File]::ReadAllBytes($snkPath)
+          if ($bytes.Length -lt 596 -or $bytes[0] -ne 0x07 -or $bytes[1] -ne 0x02 -or $bytes[2] -ne 0x00 -or $bytes[3] -ne 0x00) {
+            Write-Error "EricksonLopez.snk must be a full strong-name PRIVATEKEYBLOB (0x00000207), found $($bytes.Length) bytes."
+            exit 1
+          }
+          "PublicSign=false" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Verified full Strong Name keypair ($($bytes.Length) bytes, PublicSign=false)."
 
       - name: Restore
         run: dotnet restore EricksonLopez.Events.slnx
 
-      - name: Build (Release)
-        run: dotnet build EricksonLopez.Events.slnx --no-restore --configuration Release
+      - name: Build (Release with exact Version)
+        env:
+          PKG_VERSION: ${{ steps.version.outputs.VERSION }}
+        run: dotnet build EricksonLopez.Events.slnx --no-restore --configuration Release "-p:Version=$PKG_VERSION" -p:ContinuousIntegrationBuild=true -p:TreatWarningsAsErrors=true
 
-      # ─── Full test suite before publish ──────────────────────────────────────
       - name: Run tests before publish
         run: |
           dotnet test EricksonLopez.Events.slnx \
@@ -111,7 +158,7 @@ jobs:
             -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
 
       - name: Upload coverage to Codecov (publish gate)
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: "**/coverage.opencover.xml"
@@ -119,65 +166,116 @@ jobs:
           flags: publish-gate
           name: codecov-publish
 
-      # ─── Pack all packages ────────────────────────────────────────────────────
       - name: Pack All Packages
+        env:
+          PKG_VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
-          VERSION="${{ steps.version.outputs.VERSION }}"
-          PACK_ARGS="--no-build --configuration Release --output ./nupkgs -p:VersionPrefix=$VERSION -p:TreatWarningsAsErrors=true"
-          dotnet pack src/EricksonLopez.Events/EricksonLopez.Events.csproj $PACK_ARGS
+          PACK_ARGS="--no-build --configuration Release --output ./nupkgs -p:Version=$PKG_VERSION -p:ContinuousIntegrationBuild=true -p:TreatWarningsAsErrors=true"
           dotnet pack src/EricksonLopez.Events.Contracts/EricksonLopez.Events.Contracts.csproj $PACK_ARGS
+          dotnet pack src/EricksonLopez.Events/EricksonLopez.Events.csproj $PACK_ARGS
           dotnet pack src/EricksonLopez.Events.CloudEvents/EricksonLopez.Events.CloudEvents.csproj $PACK_ARGS
-          dotnet pack src/EricksonLopez.Events.Generators/EricksonLopez.Events.Generators.csproj $PACK_ARGS
           dotnet pack src/EricksonLopez.Events.OpenTelemetry/EricksonLopez.Events.OpenTelemetry.csproj $PACK_ARGS
           dotnet pack src/EricksonLopez.Events.Serialization.SystemTextJson/EricksonLopez.Events.Serialization.SystemTextJson.csproj $PACK_ARGS
+          dotnet pack src/EricksonLopez.Events.Generators/EricksonLopez.Events.Generators.csproj $PACK_ARGS
           dotnet pack src/EricksonLopez.Events.Testing/EricksonLopez.Events.Testing.csproj $PACK_ARGS
           echo "Packed packages:"
           ls -la ./nupkgs/
 
-      # ─── Sigstore Provenance Attestation ─────────────────────────────────────
-      - name: Generate Sigstore Provenance Attestation
-        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
-        with:
-          subject-path: './nupkgs/*.nupkg'
+      - name: Verify All 7 Lockstep Packages Before Upload
+        run: |
+          set -e
+          COUNT=$(ls -1 ./nupkgs/*.nupkg 2>/dev/null | wc -l)
+          if [ "$COUNT" -ne 7 ]; then
+            echo "::error::Expected exactly 7 .nupkg archives in ./nupkgs/, found $COUNT"
+            exit 1
+          fi
+          for PKG in ./nupkgs/*.nupkg; do
+            if ! unzip -tq "$PKG" >/dev/null; then
+              echo "::error::Corrupted .nupkg archive detected: $PKG"
+              exit 1
+            fi
+          done
+          echo "All 7 .nupkg archives verified intact."
 
-      # ─── NuGet.org publish via OIDC ──────────────────────────────────────────
-      - name: NuGet login (OIDC)
+      - name: Upload packed NuGet artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: nuget-packages-${{ github.run_id }}
+          path: |
+            ./nupkgs/*.nupkg
+            ./nupkgs/*.snupkg
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Attest & Publish to NuGet.org
+    needs: [build-and-pack]
+    runs-on: ubuntu-latest
+    environment: nuget-release
+    permissions:
+      id-token: write
+      contents: write
+      attestations: write
+
+    steps:
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Download packed NuGet artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nuget-packages-${{ github.run_id }}
+          path: ./nupkgs
+
+      - name: Generate Sigstore SLSA v1.0 Provenance Attestation
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            ./nupkgs/*.nupkg
+            ./nupkgs/*.snupkg
+
+      - name: NuGet login (Trusted Publishing OIDC)
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
         with:
           user: ericksonlopezf
 
-      - name: Push to NuGet.org
+      - name: Push packages and symbols to NuGet.org
+        env:
+          NUGET_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: >
-          dotnet nuget push ./nupkgs/*.nupkg
-          --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
+          dotnet nuget push "./nupkgs/*.nupkg"
+          --api-key "$NUGET_KEY"
           --source https://api.nuget.org/v3/index.json
           --skip-duplicate
 
-      # ─── GitHub Release ───────────────────────────────────────────────────────
       - name: Create GitHub Release (tag-triggered only)
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
-          tag_name: v${{ steps.version.outputs.VERSION }}
-          name: Release ${{ steps.version.outputs.VERSION }}
+          tag_name: v${{ needs.build-and-pack.outputs.version }}
+          name: Release ${{ needs.build-and-pack.outputs.version }}
           generate_release_notes: false
           body: |
             ## Ecosystem Packages in this release
 
             | Package | Version |
             |---------|---------|
-            | `EricksonLopez.Events` | `${{ steps.version.outputs.VERSION }}` |
-            | `EricksonLopez.Events.Contracts` | `${{ steps.version.outputs.VERSION }}` |
-            | `EricksonLopez.Events.CloudEvents` | `${{ steps.version.outputs.VERSION }}` |
-            | `EricksonLopez.Events.Generators` | `${{ steps.version.outputs.VERSION }}` |
-            | `EricksonLopez.Events.OpenTelemetry` | `${{ steps.version.outputs.VERSION }}` |
-            | `EricksonLopez.Events.Serialization.SystemTextJson` | `${{ steps.version.outputs.VERSION }}` |
-            | `EricksonLopez.Events.Testing` | `${{ steps.version.outputs.VERSION }}` |
+            | `EricksonLopez.Events.Contracts` | `${{ needs.build-and-pack.outputs.version }}` |
+            | `EricksonLopez.Events` | `${{ needs.build-and-pack.outputs.version }}` |
+            | `EricksonLopez.Events.CloudEvents` | `${{ needs.build-and-pack.outputs.version }}` |
+            | `EricksonLopez.Events.OpenTelemetry` | `${{ needs.build-and-pack.outputs.version }}` |
+            | `EricksonLopez.Events.Serialization.SystemTextJson` | `${{ needs.build-and-pack.outputs.version }}` |
+            | `EricksonLopez.Events.Generators` | `${{ needs.build-and-pack.outputs.version }}` |
+            | `EricksonLopez.Events.Testing` | `${{ needs.build-and-pack.outputs.version }}` |
 
             ---
 
             For detailed changes, see [CHANGELOG.md](https://github.com/ericksonlopezf/dotnet-events/blob/${{ github.ref_name }}/CHANGELOG.md).
-          files: ./nupkgs/*.nupkg
+          files: |
+            ./nupkgs/*.nupkg
+            ./nupkgs/*.snupkg
           draft: false
-          prerelease: ${{ contains(steps.version.outputs.VERSION, '-') }}
+          prerelease: ${{ contains(needs.build-and-pack.outputs.version, '-') }}

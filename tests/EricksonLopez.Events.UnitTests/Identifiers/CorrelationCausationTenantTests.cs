@@ -6,6 +6,7 @@ namespace EricksonLopez.Events.UnitTests.Identifiers;
 using AwesomeAssertions;
 using EricksonLopez.Events.Identifiers;
 using FsCheck;
+using FsCheck.Fluent;
 using FsCheck.Xunit;
 using Xunit;
 
@@ -19,7 +20,7 @@ public sealed class CorrelationCausationTenantTests
 
         correlationId.IsEmpty.Should().BeFalse();
         Guid.TryParse(correlationId.Value, out var guid).Should().BeTrue();
-        guid.Version.Should().Be(7);
+        ((guid.ToByteArray()[7] >> 4) & 0x0F).Should().Be(7);
     }
 
     [Fact]
@@ -210,33 +211,51 @@ public sealed class CorrelationCausationTenantTests
     }
 
     [Property]
-    public Property CorrelationId_RoundtripsAnyNonNullString()
+    public Property CorrelationId_ArbitraryPrintableString_RoundtripsCleanly()
     {
-        return Prop.ForAll(Arb.Default.NonNull<string>(), str =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<NonNull<string>>(), str =>
         {
-            var id = CorrelationId.From(str.Get);
-            return CorrelationId.Parse(id.ToString()) == id && id.Value == str.Get;
+            var sanitized = SanitizeControlChars(str.Get);
+            var id = CorrelationId.From(sanitized);
+            return CorrelationId.Parse(id.ToString()) == id && id.Value == sanitized;
         });
     }
 
     [Property]
-    public Property CausationId_RoundtripsAnyNonNullString()
+    public Property CausationId_ArbitraryPrintableString_RoundtripsCleanly()
     {
-        return Prop.ForAll(Arb.Default.NonNull<string>(), str =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<NonNull<string>>(), str =>
         {
-            var id = CausationId.From(str.Get);
-            return CausationId.Parse(id.ToString()) == id && id.Value == str.Get;
+            var sanitized = SanitizeControlChars(str.Get);
+            var id = CausationId.From(sanitized);
+            return CausationId.Parse(id.ToString()) == id && id.Value == sanitized;
         });
     }
 
     [Property]
-    public Property TenantId_RoundtripsAnyNonNullString()
+    public Property TenantId_ArbitraryPrintableString_RoundtripsWithCanonicalTrimming()
     {
-        return Prop.ForAll(Arb.Default.NonNull<string>(), str =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<NonNull<string>>(), str =>
         {
-            var id = TenantId.From(str.Get);
-            return TenantId.Parse(id.ToString()) == id && id.Value == str.Get;
+            var sanitized = SanitizeControlChars(str.Get);
+            var expected = string.IsNullOrWhiteSpace(sanitized) ? string.Empty : sanitized.Trim();
+            var id = TenantId.From(sanitized);
+            return TenantId.Parse(id.ToString()) == id && id.Value == expected;
         });
+    }
+
+    private static string SanitizeControlChars(string value)
+    {
+        var chars = value.ToCharArray();
+        for (int i = 0; i < chars.Length; i++)
+        {
+            if (chars[i] <= 0x1F || chars[i] == 0x7F)
+            {
+                chars[i] = '_';
+            }
+        }
+
+        return new string(chars);
     }
 }
 

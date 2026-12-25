@@ -24,12 +24,14 @@ using Xunit;
 public sealed class ConcurrencyFixTests
 {
     /// <summary>
-    /// Event used for concurrency regression testing.
+    /// Represents an event for concurrency regression testing.
     /// </summary>
+    /// <param name="Id">The unique identifier of the event.</param>
+    /// <param name="OccurredAt">The timestamp when the event occurred.</param>
     public sealed record ConcurrencyTestEvent(EventId Id, DateTimeOffset OccurredAt) : IEvent;
 
     /// <summary>
-    /// Handler that counts invocations using Interlocked for thread-safety.
+    /// Counts invocations using Interlocked operations for thread-safety.
     /// </summary>
     public sealed class CountingHandler : IEventHandler<ConcurrencyTestEvent>
     {

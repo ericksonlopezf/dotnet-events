@@ -2,7 +2,7 @@
 namespace EricksonLopez.Events.Contracts;
 
 /// <summary>
-/// Represents a domain event that captures a significant state change within an aggregate root or bounded context,
+/// Defines a domain event that captures a significant state change within an aggregate root or bounded context,
 /// expressed using the Ubiquitous Language of the domain.
 /// </summary>
 /// <remarks>

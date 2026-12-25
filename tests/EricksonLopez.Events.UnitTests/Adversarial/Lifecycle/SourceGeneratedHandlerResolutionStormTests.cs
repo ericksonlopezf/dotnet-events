@@ -108,15 +108,11 @@ public sealed class SourceGeneratedHandlerResolutionStormTests
         StormHandler2.Invocations.Should().Be(1);
         StormHandler3.Invocations.Should().Be(1);
 
-        // CRITICAL DEFECT DEMONSTRATION:
-        // Because HandlerResolutionHelper falls back to GetService<IEnumerable<IEventHandler<TEvent>>>()
-        // inside each handler's resolution:
-        // For 3 handlers, resolution of Handler 1 creates [H1, H2, H3]
-        // Resolution of Handler 2 creates [H1, H2, H3]
-        // Resolution of Handler 3 creates [H1, H2, H3]
-        // Total instances created = 3 * 3 = 9 instances instead of 3!
+        // Validates EVENTS-BUS-006 Remediation:
+        // HandlerResolutionHelper activates each distinct handler in O(1) per scope without
+        // resolving IEnumerable<IEventHandler<TEvent>>() per handler, preventing N^2 zombie allocations.
         int totalInstances = StormHandler1.InstancesCreated + StormHandler2.InstancesCreated + StormHandler3.InstancesCreated;
-        totalInstances.Should().Be(9,
-            "EVT-LFC-001 Defect: HandlerResolutionHelper creates N^2 handler instances (9 instead of 3)!");
+        totalInstances.Should().Be(3,
+            "HandlerResolutionHelper must create exactly 1 instance per handler (O(1) per scope, zero zombie instances).");
     }
 }

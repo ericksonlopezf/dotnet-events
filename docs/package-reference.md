@@ -15,11 +15,13 @@ graph TD
     Testing[EricksonLopez.Events.Testing]
 
     Core --> Contracts
-    CloudEvents --> Core
+    Serialization --> Contracts
+    CloudEvents --> Contracts
+    CloudEvents --> Serialization
     OpenTelemetry --> Core
-    Serialization --> Core
     Testing --> Core
-    Generators -.->|Analyzer & Generator Component| Core
+    Generators -.->|Compile-Time Analysis| Contracts
+    Generators -.->|Compile-Time Codegen| Core
 ```
 
 ---
@@ -28,11 +30,11 @@ graph TD
 
 | Package | Target Frameworks | Description | Direct Dependencies |
 |---|---|---|---|
-| [`EricksonLopez.Events`](https://nuget.org/packages/EricksonLopez.Events) | `net8.0`, `net9.0`, `net10.0` | In-process event bus, dispatch engine, pipeline middleware, DI extensions | `Contracts`, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` |
-| [`EricksonLopez.Events.Contracts`](https://nuget.org/packages/EricksonLopez.Events.Contracts) | `net8.0`, `net9.0`, `net10.0` | Core event interfaces (`IDomainEvent`, `IIntegrationEvent`, `IEvent`), `EventEnvelope<T>` | None (BCL Only) |
-| [`EricksonLopez.Events.CloudEvents`](https://nuget.org/packages/EricksonLopez.Events.CloudEvents) | `net8.0`, `net9.0`, `net10.0` | CNCF CloudEvents v1.0 schema conversion and bidirectional mapping | `EricksonLopez.Events` |
-| [`EricksonLopez.Events.OpenTelemetry`](https://nuget.org/packages/EricksonLopez.Events.OpenTelemetry) | `net8.0`, `net9.0`, `net10.0` | W3C Activity tracing and metrics instrumentation | `EricksonLopez.Events`, `OpenTelemetry` |
-| [`EricksonLopez.Events.Serialization.SystemTextJson`](https://nuget.org/packages/EricksonLopez.Events.Serialization.SystemTextJson) | `net8.0`, `net9.0`, `net10.0` | Native AOT System.Text.Json converters and envelope serialization adapters | `EricksonLopez.Events` |
-| [`EricksonLopez.Events.Generators`](https://nuget.org/packages/EricksonLopez.Events.Generators) | `netstandard2.0` | Roslyn incremental source generator and compile-time analyzers (`ELE001`–`ELE005`) | `Microsoft.CodeAnalysis.CSharp` (5.9.0), `Microsoft.CodeAnalysis.Analyzers` (5.9.0) |
-| [`EricksonLopez.Events.Testing`](https://nuget.org/packages/EricksonLopez.Events.Testing) | `net8.0`, `net9.0`, `net10.0` | Test doubles (`FakeEventPublisher`), assertions, and testing harness | `EricksonLopez.Events` |
+| [`EricksonLopez.Events`](https://www.nuget.org/packages/EricksonLopez.Events) | `net10.0` | In-process event bus, dispatch engine, pipeline middleware, DI extensions | `EricksonLopez.Events.Contracts`, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` |
+| [`EricksonLopez.Events.Contracts`](https://www.nuget.org/packages/EricksonLopez.Events.Contracts) | `net10.0` | Core event interfaces (`IDomainEvent`, `IIntegrationEvent`, `IEvent`), `EventEnvelope<T>`, `IEventTypeRegistry` | None (BCL Only) |
+| [`EricksonLopez.Events.CloudEvents`](https://www.nuget.org/packages/EricksonLopez.Events.CloudEvents) | `net10.0` | CNCF CloudEvents v1.0.2 schema conversion, bidirectional mapping, and `CloudEventsJsonSerializerContext` | `EricksonLopez.Events.Contracts`, `EricksonLopez.Events.Serialization.SystemTextJson` |
+| [`EricksonLopez.Events.OpenTelemetry`](https://www.nuget.org/packages/EricksonLopez.Events.OpenTelemetry) | `net10.0` | W3C Activity tracing, metrics instrumentation, and `TraceContextPropagationMiddleware` | `EricksonLopez.Events`, `OpenTelemetry.Api` |
+| [`EricksonLopez.Events.Serialization.SystemTextJson`](https://www.nuget.org/packages/EricksonLopez.Events.Serialization.SystemTextJson) | `net10.0` | Native AOT System.Text.Json converters and polymorphic `IEventEnvelope` serialization | `EricksonLopez.Events.Contracts` |
+| [`EricksonLopez.Events.Generators`](https://www.nuget.org/packages/EricksonLopez.Events.Generators) | `netstandard2.0` | Roslyn incremental source generator and compile-time analyzers (`ELE001`–`ELE007`) | `Microsoft.CodeAnalysis.CSharp` (5.9.0), `Microsoft.CodeAnalysis.Analyzers` (5.9.0) |
+| [`EricksonLopez.Events.Testing`](https://www.nuget.org/packages/EricksonLopez.Events.Testing) | `net10.0` | Test doubles (`FakeEventPublisher`, `TestEventHandler<T>`), `EventTestBuilder`, and fluent assertions | `EricksonLopez.Events` |
 

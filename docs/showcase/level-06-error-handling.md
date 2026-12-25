@@ -1,91 +1,41 @@
-# Level 06 — Error Handling & Resilience
+# Level 06 — Fault Models, Error Handling & Cascade Guards
 
-> **Showcase Level 6** | Reference: `ECommerce.App/Program.cs` (`RunLevel6ErrorHandlingAsync`)
+> **Showcase Level 06** | Source: [`samples/EricksonLopez.Events.Showcase/Levels/Level06_FaultModelsAndRecovery.cs`](../../samples/EricksonLopez.Events.Showcase/Levels/Level06_FaultModelsAndRecovery.cs)
 
 ---
 
 ## 1. Overview
 
-In Level 06, we demonstrate resilience strategies and error isolation policies during event dispatching. We explore the trade-offs between `FailFast` and `AggregateAndContinue`, and examine the core exception hierarchy (`EventDispatchException`, `EventTypeNotFoundException`, `EventValidationException`).
+Contrasts `ErrorHandlingPolicy.AggregateAndContinue` (collecting all handler errors into `EventDispatchException` while continuing sibling handlers) against `ErrorHandlingPolicy.FailFast`, verifies `ThrowOnUnregisteredEvent` (`EventTypeNotFoundException`), demonstrates `CausationDepthLimitMiddleware` and `MaxReentrancyDepth` cyclic cascade guards, and exercises all `EventDispatchException`, `EventTypeNotFoundException`, and `EventValidationException` constructors.
 
----
-
-## 2. Error Handling Policies
-
-| Policy | Behavior | When to Use |
-|---|---|---|
-| **`FailFast`** | First handler exception aborts dispatch immediately. Subsequent handlers are not invoked. | Critical transactional invariants where partial processing is unacceptable. |
-| **`AggregateAndContinue`** | Faulting handlers do not interrupt sibling handlers. All subscribers are executed, and all exceptions are gathered. | Decoupled notifications, auditing, and multi-subscriber event meshes. |
-
----
-
-## 3. Gathering Failures with EventDispatchException
-
-When configured with `ErrorHandlingPolicy.AggregateAndContinue`, the bus captures all handler faults and throws a unified `EventDispatchException`:
+## 2. Key Patterns
 
 ```csharp
 using System;
 using System.Threading;
-using System.Threading.Tasks;
-using Microsoft.Extensions.DependencyInjection;
 using EricksonLopez.Events.Bus.Configuration;
 using EricksonLopez.Events.Bus.Exceptions;
 using EricksonLopez.Events.Bus.Extensions;
 using EricksonLopez.Events.Contracts;
-using EricksonLopez.Events.Identifiers;
-using ECommerce.Application;
+using EricksonLopez.Events.Showcase.Support;
+using Microsoft.Extensions.DependencyInjection;
 
 var services = new ServiceCollection();
-services.AddEventBus(options =>
+services.AddEventBus(opts =>
 {
-    options.ExecutionMode = EventExecutionMode.Sequential;
-    options.ErrorPolicy = ErrorHandlingPolicy.AggregateAndContinue;
+    opts.ExecutionMode = EventExecutionMode.Sequential;
+    opts.ErrorPolicy = ErrorHandlingPolicy.AggregateAndContinue;
 });
-
-// Handlers: one will fail, one will succeed
-services.AddEventHandler<OrderPlacedIntegrationEvent, SendOrderConfirmationEmailHandler>();
-services.AddEventHandler<OrderPlacedIntegrationEvent, FailingPaymentProcessingHandler>();
-
-using var serviceProvider = services.BuildServiceProvider();
-using var scope = serviceProvider.CreateScope();
-var bus = scope.ServiceProvider.GetRequiredService<IEventBus>();
-
-var evt = new OrderPlacedIntegrationEvent(
-    EventId.New(), Guid.NewGuid(), Guid.NewGuid(), 100m, "USD", DateTimeOffset.UtcNow);
+services.AddEventHandler<PaymentAttemptedEvent, PaymentAuditHandler>();
+services.AddEventHandler<PaymentAttemptedEvent, FailingPaymentHandler>();
+services.AddEventHandler<PaymentAttemptedEvent, PaymentLedgerHandler>();
 
 try
 {
-    await bus.PublishAsync(evt, CancellationToken.None);
+    await bus.PublishAsync(paymentEvt, CancellationToken.None);
 }
-catch (EventDispatchException dispatchEx)
+catch (EventDispatchException ex)
 {
-    Console.WriteLine($"Dispatch failed for event type: {dispatchEx.EventType}");
-    Console.WriteLine($"Total exceptions caught: {dispatchEx.InnerExceptions.Count}");
-
-    foreach (var inner in dispatchEx.InnerExceptions)
-    {
-        Console.WriteLine($" - [{inner.GetType().Name}]: {inner.Message}");
-    }
-}
-```
-
----
-
-## 4. Unregistered Event Protection: EventTypeNotFoundException
-
-When `ThrowOnUnregisteredEvent` is enabled, dispatching an event type absent from the registry throws `EventTypeNotFoundException`:
-
-```csharp
-using EricksonLopez.Events.Exceptions;
-using EricksonLopez.Events.Identifiers;
-
-try
-{
-    // Thrown when an unknown event type cannot be resolved
-    throw new EventTypeNotFoundException(EventType.From("unregistered.billing.event"));
-}
-catch (EventTypeNotFoundException ex)
-{
-    Console.WriteLine($"Unregistered event detected: {ex.EventType}");
+    Console.WriteLine($"Aggregated {ex.InnerExceptions.Count} failures for {ex.EventType.Name}.");
 }
 ```

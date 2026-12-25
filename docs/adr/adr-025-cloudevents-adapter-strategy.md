@@ -41,7 +41,7 @@ We need to decide:
 ## Why
 
 - **Core Purity:** Keeping CloudEvents out of core adheres to ADR-001 (Core Responsibility) and ADR-014 (Package Decomposition Strategy). Core has 0 external dependencies and focuses exclusively on domain/integration event modeling.
-- **Interoperability:** Providing a standardized mapping ensures that downstream transports and gateways can seamlessly project `EventEnvelope<TEvent>` to CloudEvents JSON/Structured or Binary mode without custom boilerplate.
+- **Interoperability:** Providing a standardized mapping ensures that downstream transports and gateways can project `EventEnvelope<TEvent>` to CloudEvents JSON/Structured or Binary mode without custom boilerplate.
 
 ## Alternatives Considered
 

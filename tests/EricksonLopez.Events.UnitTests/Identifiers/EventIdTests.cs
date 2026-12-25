@@ -9,6 +9,7 @@ using System.Text;
 using AwesomeAssertions;
 using EricksonLopez.Events.Identifiers;
 using FsCheck;
+using FsCheck.Fluent;
 using FsCheck.Xunit;
 using Xunit;
 
@@ -22,7 +23,7 @@ public sealed class EventIdTests
 
         id.IsEmpty.Should().BeFalse();
         id.Value.Should().NotBe(Guid.Empty);
-        id.Value.Version.Should().Be(7);
+        ((id.Value.ToByteArray()[7] >> 4) & 0x0F).Should().Be(7);
     }
 
     [Fact]
@@ -158,10 +159,44 @@ public sealed class EventIdTests
             .WithMessage($"*Object must be of type {nameof(EventId)}*");
     }
 
+    [Fact]
+    public void EventId_New_WhenTimestampPrecedesUnixEpoch_ShouldThrowArgumentOutOfRangeException()
+    {
+        var beforeEpoch = DateTimeOffset.UnixEpoch.AddMilliseconds(-1);
+
+        Action actEventId = () => EventId.New(beforeEpoch);
+        actEventId.Should().Throw<ArgumentOutOfRangeException>().WithParameterName("timestamp");
+
+        Action actCorrelationId = () => CorrelationId.New(beforeEpoch);
+        actCorrelationId.Should().Throw<ArgumentOutOfRangeException>().WithParameterName("timestamp");
+
+        var atEpoch = EventId.New(DateTimeOffset.UnixEpoch);
+        atEpoch.IsEmpty.Should().BeFalse();
+        atEpoch.Value.Version.Should().Be(7);
+    }
+
+    [Fact]
+    public void EventId_New_WhenIntraMillisecondBurstExceeds4096_ShouldAdvanceLogicalMillisecondMonotonically()
+    {
+        var burstTimestamp = DateTimeOffset.UtcNow;
+        var ids = new EventId[4120];
+
+        for (int i = 0; i < ids.Length; i++)
+        {
+            ids[i] = EventId.New(burstTimestamp);
+        }
+
+        for (int i = 1; i < ids.Length; i++)
+        {
+            (ids[i] > ids[i - 1]).Should().BeTrue($"UUIDv7 at index {i} ({ids[i]}) must be strictly greater than index {i - 1} ({ids[i - 1]})");
+            ids[i].Value.Version.Should().Be(7);
+        }
+    }
+
     [Property]
     public Property EventId_Roundtrip_AnyGuid_ShouldBeConsistent()
     {
-        return Prop.ForAll(Arb.Default.Guid(), guid =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<Guid>(), guid =>
         {
             var eventId = EventId.From(guid);
             var parsed = EventId.Parse(eventId.ToString());

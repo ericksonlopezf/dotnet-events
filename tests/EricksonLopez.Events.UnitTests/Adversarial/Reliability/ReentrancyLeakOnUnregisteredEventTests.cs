@@ -32,7 +32,7 @@ public sealed class ReentrancyLeakOnUnregisteredEventTests
     }
 
     [Fact]
-    public async Task WhenUnregisteredEventThrows_ReentrancyDepthMustNotLeakIntoAsyncContext()
+    public async Task PublishAsync_WhenUnregisteredEventThrows_DoesNotLeakReentrancyDepth()
     {
         ValidEventConsumer.Handled = false;
 

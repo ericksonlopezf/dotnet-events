@@ -1,9 +1,6 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
-using System.Linq;
-
-namespace EricksonLopez.Events.Serialization.SystemTextJson.Converters;
-
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -11,6 +8,8 @@ using EricksonLopez.Events.Contracts;
 using EricksonLopez.Events.Envelopes;
 using EricksonLopez.Events.Identifiers;
 using EricksonLopez.Events.Metadata;
+
+namespace EricksonLopez.Events.Serialization.SystemTextJson.Converters;
 
 /// <summary>
 /// Provides Native AOT compatible JSON conversion for <see cref="EventEnvelope{TEvent}"/>.
@@ -30,8 +29,8 @@ public sealed class EventEnvelopeJsonConverter<TEvent> : JsonConverter<EventEnve
         }
 
         var id = EventId.Empty;
-        var type = default(EventType);
-        var version = EventVersion.V1;
+        var type = EventType.Empty;
+        EventVersion version = default;
         var occurredAt = default(DateTimeOffset);
         TEvent? payload = default;
         bool hasPayload = false;
@@ -47,44 +46,99 @@ public sealed class EventEnvelopeJsonConverter<TEvent> : JsonConverter<EventEnve
                 break;
             }
 
+            if (reader.TokenType != JsonTokenType.PropertyName)
+            {
+                throw new JsonException($"Expected PropertyName token when deserializing {nameof(EventEnvelope<TEvent>)}, but encountered '{reader.TokenType}'.");
+            }
+
             var propName = reader.GetString();
-            reader.Read();
+            if (!reader.Read())
+            {
+                throw new JsonException($"Unexpected end of JSON data reading value for property '{propName}'.");
+            }
 
             if (string.Equals(propName, "id", StringComparison.OrdinalIgnoreCase))
             {
-                if (reader.TokenType == JsonTokenType.String)
+                if (reader.TokenType == JsonTokenType.Null)
                 {
-                    if (reader.TryGetGuid(out var guid))
-                    {
-                        id = new EventId(guid);
-                    }
+                    id = EventId.Empty;
+                }
+                else if (reader.TokenType == JsonTokenType.String && reader.TryGetGuid(out var guid))
+                {
+                    id = new EventId(guid);
+                }
+                else
+                {
+                    throw new JsonException($"Invalid 'id' property when deserializing {nameof(EventEnvelope<TEvent>)}; expected valid UUID string or null.");
                 }
             }
             else if (string.Equals(propName, "type", StringComparison.OrdinalIgnoreCase))
             {
-                var val = reader.GetString();
-                if (val is not null) type = new EventType(val);
-            }
-            else if (string.Equals(propName, "version", StringComparison.OrdinalIgnoreCase))
-            {
-                if (reader.TokenType == JsonTokenType.Number)
+                if (reader.TokenType == JsonTokenType.Null)
                 {
-                    if (reader.TryGetUInt32(out var verVal))
-                    {
-                        version = new EventVersion(verVal == 0 ? 1 : verVal);
-                    }
+                    type = EventType.Empty;
                 }
                 else if (reader.TokenType == JsonTokenType.String)
                 {
-                    if (uint.TryParse(reader.GetString(), out var strVer))
+                    var val = reader.GetString();
+                    try
                     {
-                        version = new EventVersion(strVer == 0 ? 1 : strVer);
+                        type = new EventType(val!);
                     }
+                    catch (ArgumentException ex)
+                    {
+                        throw new JsonException($"Invalid 'type' property when deserializing {nameof(EventEnvelope<TEvent>)}: {ex.Message}", ex);
+                    }
+                }
+                else
+                {
+                    throw new JsonException($"Property 'type' in {nameof(EventEnvelope<TEvent>)} must be a non-empty string or null, but encountered '{reader.TokenType}'.");
+                }
+            }
+            else if (string.Equals(propName, "version", StringComparison.OrdinalIgnoreCase))
+            {
+                if (reader.TokenType == JsonTokenType.Null)
+                {
+                    version = default;
+                }
+                else if (reader.TokenType == JsonTokenType.Number)
+                {
+                    if (!reader.TryGetUInt32(out var verVal) || verVal == 0)
+                    {
+                        throw new JsonException($"Property 'version' in {nameof(EventEnvelope<TEvent>)} must be an integer greater than or equal to 1.");
+                    }
+
+                    version = new EventVersion(verVal);
+                }
+                else if (reader.TokenType == JsonTokenType.String)
+                {
+                    var rawVer = reader.GetString();
+                    if (!uint.TryParse(rawVer, NumberStyles.None, CultureInfo.InvariantCulture, out var strVer) || strVer == 0)
+                    {
+                        throw new JsonException($"Property 'version' in {nameof(EventEnvelope<TEvent>)} must be an integer greater than or equal to 1, but got '{rawVer}'.");
+                    }
+
+                    version = new EventVersion(strVer);
+                }
+                else
+                {
+                    throw new JsonException($"Property 'version' in {nameof(EventEnvelope<TEvent>)} must be a positive integer, numeric string, or null, but encountered '{reader.TokenType}'.");
                 }
             }
             else if (string.Equals(propName, "occurredAt", StringComparison.OrdinalIgnoreCase))
             {
-                occurredAt = reader.GetDateTimeOffset();
+                if (reader.TokenType == JsonTokenType.Null)
+                {
+                    occurredAt = default;
+                }
+                else if (reader.TokenType == JsonTokenType.String && reader.TryGetDateTimeOffset(out var dto))
+                {
+                    occurredAt = dto;
+                }
+                else
+                {
+                    throw new JsonException($"Property 'occurredAt' in {nameof(EventEnvelope<TEvent>)} must be a valid ISO-8601 DateTimeOffset string or null.");
+                }
             }
             else if (string.Equals(propName, "payload", StringComparison.OrdinalIgnoreCase))
             {
@@ -93,7 +147,18 @@ public sealed class EventEnvelopeJsonConverter<TEvent> : JsonConverter<EventEnve
             }
             else if (string.Equals(propName, "metadata", StringComparison.OrdinalIgnoreCase))
             {
-                metadata = JsonSerializer.Deserialize(ref reader, metadataTypeInfo);
+                if (reader.TokenType == JsonTokenType.Null)
+                {
+                    metadata = null;
+                }
+                else if (reader.TokenType == JsonTokenType.StartObject)
+                {
+                    metadata = JsonSerializer.Deserialize(ref reader, metadataTypeInfo);
+                }
+                else
+                {
+                    throw new JsonException($"Property 'metadata' in {nameof(EventEnvelope<TEvent>)} must be a JSON object or null, but encountered '{reader.TokenType}'.");
+                }
             }
             else
             {
@@ -106,13 +171,20 @@ public sealed class EventEnvelopeJsonConverter<TEvent> : JsonConverter<EventEnve
             throw new JsonException($"Missing payload property when deserializing {nameof(EventEnvelope<TEvent>)}.");
         }
 
-        return new EventEnvelope<TEvent>(
-            id,
-            type,
-            version,
-            occurredAt,
-            payload,
-            metadata);
+        try
+        {
+            return new EventEnvelope<TEvent>(
+                id,
+                type,
+                version,
+                occurredAt,
+                payload,
+                metadata);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new JsonException($"Invalid {nameof(EventEnvelope<TEvent>)} state: {ex.Message}", ex);
+        }
     }
 
     /// <inheritdoc />
@@ -144,5 +216,3 @@ public sealed class EventEnvelopeJsonConverter<TEvent> : JsonConverter<EventEnve
         writer.WriteEndObject();
     }
 }
-
-

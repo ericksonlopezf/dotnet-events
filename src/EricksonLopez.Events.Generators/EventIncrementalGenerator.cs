@@ -15,33 +15,119 @@ namespace EricksonLopez.Events.Generators;
 /// <summary>
 /// Provides incremental source generation for discovering event types, handlers, and emitting compile-time registries.
 /// </summary>
+/// <remarks>
+/// Emits <c>GeneratedEventRegistry</c> for compile-time event descriptors,
+/// <c>GeneratedEventServiceCollectionExtensions</c> (<c>AddGeneratedEventHandlers</c>) for dependency injection
+/// handler registration, and <c>GeneratedEventEnvelopeConverterInitializer</c> for Native AOT JSON converter registration
+/// when <c>EricksonLopez.Events.Serialization.SystemTextJson</c> is referenced.
+/// </remarks>
 [Generator]
 public sealed class EventIncrementalGenerator : IIncrementalGenerator
 {
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        // 1. Discover Event Types
+        var capabilities = context.CompilationProvider.Select(static (compilation, ct) =>
+            GetCompilationCapabilities(compilation, ct));
+
+        // 1. Discover Event Types (supports partial declarations and structs/records/classes)
         var eventTypes = context.SyntaxProvider
             .CreateSyntaxProvider(
-                predicate: static (s, _) => s is TypeDeclarationSyntax tds && tds.Modifiers.Any(SyntaxKind.PublicKeyword),
+                predicate: static (s, _) => s is TypeDeclarationSyntax and not InterfaceDeclarationSyntax,
                 transform: static (ctx, cancellationToken) => GetEventModel(ctx, cancellationToken))
             .Where(static m => m is not null);
 
-        var collectedEvents = eventTypes.Collect();
+        var collectedEvents = eventTypes.Collect().Combine(capabilities);
 
-        context.RegisterSourceOutput(collectedEvents, static (spc, events) => ExecuteEvents(spc, events!));
+        context.RegisterSourceOutput(
+            collectedEvents,
+            static (spc, pair) => ExecuteEvents(spc, pair.Left!, pair.Right));
 
-        // 2. Discover Event Handler Types
+        // 2. Discover Reference-Type Event Handler Types (excludes struct and record struct handlers)
         var handlerTypes = context.SyntaxProvider
             .CreateSyntaxProvider(
-                predicate: static (s, _) => s is ClassDeclarationSyntax or RecordDeclarationSyntax,
+                predicate: static (s, _) =>
+                    (s is ClassDeclarationSyntax ||
+                     (s is RecordDeclarationSyntax rds && !rds.IsKind(SyntaxKind.RecordStructDeclaration))),
                 transform: static (ctx, cancellationToken) => GetHandlerModel(ctx, cancellationToken))
             .Where(static m => m is not null);
 
-        var collectedHandlers = handlerTypes.Collect();
+        var collectedHandlers = handlerTypes.Collect()
+            .Combine(eventTypes.Collect())
+            .Combine(capabilities);
 
-        context.RegisterSourceOutput(collectedHandlers, static (spc, handlers) => ExecuteHandlers(spc, handlers!));
+        context.RegisterSourceOutput(
+            collectedHandlers,
+            static (spc, tuple) => ExecuteHandlers(
+                spc,
+                tuple.Left.Left!,
+                tuple.Left.Right.Any(static e => e is { IsPublic: true }),
+                tuple.Right));
+    }
+
+    private static CompilationCapabilities GetCompilationCapabilities(
+        Compilation compilation,
+        CancellationToken cancellationToken)
+    {
+        bool canEmitHandlers =
+            compilation.GetTypeByMetadataName("EricksonLopez.Events.Bus.Registry.HandlerDescriptor") is not null &&
+            compilation.GetTypeByMetadataName("Microsoft.Extensions.DependencyInjection.IServiceCollection") is not null;
+
+        bool hasEnvelopeConverterFactory =
+            compilation.GetTypeByMetadataName("EricksonLopez.Events.Serialization.SystemTextJson.Converters.EventEnvelopeJsonConverterFactory") is not null;
+
+        string? assemblySource = null;
+        foreach (var attr in compilation.Assembly.GetAttributes())
+        {
+            var attrClass = attr.AttributeClass;
+            if (attrClass is null)
+            {
+                continue;
+            }
+
+            var attrName = attrClass.Name;
+            var shortName = attrName.EndsWith("Attribute", StringComparison.Ordinal)
+                ? attrName.Substring(0, attrName.Length - "Attribute".Length)
+                : attrName;
+
+            if (shortName == "EventSource")
+            {
+                var val = GetAttributeArgumentValue(attr, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(val))
+                {
+                    assemblySource = val;
+                }
+            }
+        }
+
+        return new CompilationCapabilities(canEmitHandlers, hasEnvelopeConverterFactory, assemblySource);
+    }
+
+    private static bool IsEffectivelyPublic(INamedTypeSymbol symbol)
+    {
+        for (INamedTypeSymbol? current = symbol; current is not null; current = current.ContainingType)
+        {
+            if (current.DeclaredAccessibility != Accessibility.Public || current.IsFileLocal)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsAccessibleWithinAssembly(INamedTypeSymbol symbol)
+    {
+        for (INamedTypeSymbol? current = symbol; current is not null; current = current.ContainingType)
+        {
+            if (current.IsFileLocal ||
+                current.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static EventTypeModel? GetEventModel(GeneratorSyntaxContext ctx, CancellationToken cancellationToken)
@@ -49,14 +135,23 @@ public sealed class EventIncrementalGenerator : IIncrementalGenerator
         var typeSyntax = (TypeDeclarationSyntax)ctx.Node;
 
         if (ctx.SemanticModel.GetDeclaredSymbol(typeSyntax, cancellationToken) is not INamedTypeSymbol symbol ||
-            symbol.IsAbstract)
+            symbol.TypeKind == TypeKind.Interface ||
+            symbol.IsAbstract ||
+            symbol.IsGenericType ||
+            !IsAccessibleWithinAssembly(symbol))
         {
             return null;
         }
 
+        bool isPublic = IsEffectivelyPublic(symbol);
         bool implementsIEvent = symbol.AllInterfaces.Any(static i =>
             i.Name == "IEvent" &&
             i.ContainingNamespace.ToDisplayString() == "EricksonLopez.Events.Contracts");
+
+        if (!isPublic && !implementsIEvent)
+        {
+            return null;
+        }
 
         string? eventName = null;
         uint version = 1;
@@ -64,7 +159,12 @@ public sealed class EventIncrementalGenerator : IIncrementalGenerator
 
         foreach (var attr in symbol.GetAttributes())
         {
-            var attrName = attr.AttributeClass!.Name;
+            if (attr.AttributeClass is null)
+            {
+                continue;
+            }
+
+            var attrName = attr.AttributeClass.Name;
             var shortName = attrName.EndsWith("Attribute", StringComparison.Ordinal)
                 ? attrName.Substring(0, attrName.Length - "Attribute".Length)
                 : attrName;
@@ -97,15 +197,15 @@ public sealed class EventIncrementalGenerator : IIncrementalGenerator
             }
         }
 
-        if (!implementsIEvent)
+        if (!implementsIEvent && eventName is null)
         {
-            if (eventName is null) return null;
+            return null;
         }
 
         eventName ??= symbol.Name;
         var fullTypeName = symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 
-        return new EventTypeModel(fullTypeName, eventName, version, source);
+        return new EventTypeModel(fullTypeName, eventName, version, source, implementsIEvent, isPublic);
     }
 
     private static HandlerTypeModel? GetHandlerModel(GeneratorSyntaxContext ctx, CancellationToken cancellationToken)
@@ -113,8 +213,10 @@ public sealed class EventIncrementalGenerator : IIncrementalGenerator
         var typeSyntax = (TypeDeclarationSyntax)ctx.Node;
 
         if (ctx.SemanticModel.GetDeclaredSymbol(typeSyntax, cancellationToken) is not INamedTypeSymbol symbol ||
+            symbol.IsValueType ||
             symbol.IsAbstract ||
-            symbol.IsGenericType)
+            symbol.IsGenericType ||
+            !IsEffectivelyPublic(symbol))
         {
             return null;
         }
@@ -149,7 +251,12 @@ public sealed class EventIncrementalGenerator : IIncrementalGenerator
         }
 
         var fullHandlerTypeName = symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        return new HandlerTypeModel(fullHandlerTypeName, handledEventTypes.Distinct().ToList());
+        var distinctEventTypes = handledEventTypes
+            .Distinct()
+            .OrderBy(static e => e.FullEventTypeName, StringComparer.Ordinal)
+            .ThenBy(static e => e.IsEnvelope)
+            .ToArray();
+        return new HandlerTypeModel(fullHandlerTypeName, new EquatableArray<HandledEventTypeModel>(distinctEventTypes));
     }
 
     private static string? GetAttributeArgumentValue(AttributeData attr, CancellationToken ct)
@@ -171,159 +278,211 @@ public sealed class EventIncrementalGenerator : IIncrementalGenerator
         return null;
     }
 
-    private static void ExecuteEvents(SourceProductionContext spc, ImmutableArray<EventTypeModel> events)
+    private static void ExecuteEvents(
+        SourceProductionContext spc,
+        ImmutableArray<EventTypeModel> events,
+        CompilationCapabilities capabilities)
     {
         if (events.IsDefaultOrEmpty)
         {
             return;
         }
 
-        var distinctEvents = events.Distinct().OrderBy(static e => e.FullTypeName, StringComparer.Ordinal).ToList();
+        var allDistinctEvents = events
+            .GroupBy(static e => e.FullTypeName, StringComparer.Ordinal)
+            .Select(static g => g.First())
+            .OrderBy(static e => e.FullTypeName, StringComparer.Ordinal)
+            .ToList();
 
-        var sb = new StringBuilder();
-        sb.AppendLine("// <auto-generated />");
-        sb.AppendLine("#nullable enable");
-        sb.AppendLine();
-        sb.AppendLine("namespace EricksonLopez.Events.Generated;");
-        sb.AppendLine();
-        sb.AppendLine("using System;");
-        sb.AppendLine("using System.Collections.Generic;");
-        sb.AppendLine("using EricksonLopez.Events.Identifiers;");
-        sb.AppendLine("using EricksonLopez.Events.Registry;");
-        sb.AppendLine();
-        sb.AppendLine("/// <summary>");
-        sb.AppendLine("/// Compile-time generated event registry containing zero-reflection descriptors.");
-        sb.AppendLine("/// </summary>");
-        sb.AppendLine("public static class GeneratedEventRegistry");
-        sb.AppendLine("{");
-        sb.AppendLine("    /// <summary>");
-        sb.AppendLine("    /// Creates an immutable <see cref=\"IEventTypeRegistry\"/> with all compile-time discovered event descriptors.");
-        sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    public static IEventTypeRegistry CreateRegistry()");
-        sb.AppendLine("    {");
-        sb.AppendLine($"        var descriptors = new List<EventTypeDescriptor>({distinctEvents.Count});");
-        sb.AppendLine();
-
-        foreach (var ev in distinctEvents)
+        var distinctEvents = allDistinctEvents.Where(static e => e.IsPublic).ToList();
+        if (distinctEvents.Count > 0)
         {
-            var sourceStr = ev.Source is not null ? $"\"{ev.Source}\"" : "null";
-            sb.AppendLine("        descriptors.Add(new EventTypeDescriptor(");
-            sb.AppendLine($"            typeof({ev.FullTypeName}),");
-            sb.AppendLine($"            new EventType(\"{ev.EventName}\"),");
-            sb.AppendLine($"            new EventVersion({ev.Version}u),");
-            sb.AppendLine($"            {sourceStr}));");
-            sb.AppendLine();
+            var sb = new StringBuilder();
+            sb.Append("// <auto-generated />\n");
+            sb.Append("#nullable enable\n\n");
+            sb.Append("namespace EricksonLopez.Events.Generated;\n\n");
+            sb.Append("/// <summary>\n");
+            sb.Append("/// Provides a compile-time generated event registry containing zero-reflection descriptors.\n");
+            sb.Append("/// </summary>\n");
+            sb.Append("[global::System.CodeDom.Compiler.GeneratedCode(\"EricksonLopez.Events.Generators\", \"3.0.0\")]\n");
+            sb.Append("[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]\n");
+            sb.Append("public static class GeneratedEventRegistry\n");
+            sb.Append("{\n");
+            sb.Append("    /// <summary>\n");
+            sb.Append("    /// Creates an immutable <see cref=\"global::EricksonLopez.Events.Registry.IEventTypeRegistry\"/> with all compile-time discovered event descriptors.\n");
+            sb.Append("    /// </summary>\n");
+            sb.Append("    /// <returns>An immutable <see cref=\"global::EricksonLopez.Events.Registry.IEventTypeRegistry\"/> containing all discovered event descriptors.</returns>\n");
+            sb.Append("    public static global::EricksonLopez.Events.Registry.IEventTypeRegistry CreateRegistry()\n");
+            sb.Append("    {\n");
+            sb.Append($"        var descriptors = new global::System.Collections.Generic.List<global::EricksonLopez.Events.Registry.EventTypeDescriptor>({distinctEvents.Count});\n\n");
+
+            foreach (var ev in distinctEvents)
+            {
+                var effectiveSource = ev.Source ?? capabilities.AssemblyEventSource;
+                var sourceStr = effectiveSource is not null ? SymbolDisplay.FormatLiteral(effectiveSource, quote: true) : "null";
+                var eventNameStr = SymbolDisplay.FormatLiteral(ev.EventName, quote: true);
+                sb.Append("        descriptors.Add(new global::EricksonLopez.Events.Registry.EventTypeDescriptor(\n");
+                sb.Append($"            typeof({ev.FullTypeName}),\n");
+                sb.Append($"            new global::EricksonLopez.Events.Identifiers.EventType({eventNameStr}),\n");
+                sb.Append($"            new global::EricksonLopez.Events.Identifiers.EventVersion({ev.Version}u),\n");
+                sb.Append($"            {sourceStr}));\n\n");
+            }
+
+            sb.Append("        return new global::EricksonLopez.Events.Registry.EventTypeRegistry(descriptors);\n");
+            sb.Append("    }\n");
+            sb.Append("}\n");
+
+            spc.AddSource("GeneratedEventRegistry.g.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
         }
 
-        sb.AppendLine("        return new EventTypeRegistry(descriptors);");
-        sb.AppendLine("    }");
-        sb.AppendLine("}");
+        if (capabilities.HasEnvelopeConverterFactory)
+        {
+            var serializableEvents = allDistinctEvents.Where(static e => e.ImplementsIEvent).ToList();
+            if (serializableEvents.Count > 0)
+            {
+                var aotSb = new StringBuilder();
+                aotSb.Append("// <auto-generated />\n");
+                aotSb.Append("#nullable enable\n");
+                aotSb.Append("#pragma warning disable CA2255\n\n");
+                aotSb.Append("namespace EricksonLopez.Events.Generated;\n\n");
+                aotSb.Append("[global::System.CodeDom.Compiler.GeneratedCode(\"EricksonLopez.Events.Generators\", \"3.0.0\")]\n");
+                aotSb.Append("[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]\n");
+                aotSb.Append("internal static class GeneratedEventEnvelopeConverterInitializer\n");
+                aotSb.Append("{\n");
+                aotSb.Append("    [global::System.Runtime.CompilerServices.ModuleInitializer]\n");
+                aotSb.Append("    internal static void Initialize()\n");
+                aotSb.Append("    {\n");
+                foreach (var ev in serializableEvents)
+                {
+                    aotSb.Append($"        global::EricksonLopez.Events.Serialization.SystemTextJson.Converters.EventEnvelopeJsonConverterFactory.RegisterConverter<{ev.FullTypeName}>();\n");
+                }
+                aotSb.Append("    }\n");
+                aotSb.Append("}\n");
 
-        spc.AddSource("GeneratedEventRegistry.g.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
+                spc.AddSource("GeneratedEventEnvelopeConverterInitializer.g.cs", SourceText.From(aotSb.ToString(), Encoding.UTF8));
+            }
+        }
     }
 
-    private static void ExecuteHandlers(SourceProductionContext spc, ImmutableArray<HandlerTypeModel> handlers)
+    private static void ExecuteHandlers(
+        SourceProductionContext spc,
+        ImmutableArray<HandlerTypeModel> handlers,
+        bool hasGeneratedEventRegistry,
+        CompilationCapabilities capabilities)
     {
-        if (handlers.IsDefaultOrEmpty)
+        if (handlers.IsDefaultOrEmpty || !capabilities.CanEmitHandlerExtensions)
         {
             return;
         }
 
-        var distinctHandlers = handlers.Distinct().OrderBy(static h => h.FullHandlerTypeName, StringComparer.Ordinal).ToList();
+        var distinctHandlers = handlers
+            .GroupBy(static h => h.FullHandlerTypeName, StringComparer.Ordinal)
+            .Select(static g => g.First())
+            .OrderBy(static h => h.FullHandlerTypeName, StringComparer.Ordinal)
+            .ToList();
 
         var sb = new StringBuilder();
-        sb.AppendLine("// <auto-generated />");
-        sb.AppendLine("#nullable enable");
-        sb.AppendLine();
-        sb.AppendLine("namespace Microsoft.Extensions.DependencyInjection;");
-        sb.AppendLine();
-        sb.AppendLine("using System;");
-        sb.AppendLine("using EricksonLopez.Events.Contracts;");
-        sb.AppendLine("using Microsoft.Extensions.DependencyInjection;");
-        sb.AppendLine();
-        sb.AppendLine("/// <summary>");
-        sb.AppendLine("/// Compile-time generated DI extension methods for discovered event handlers.");
-        sb.AppendLine("/// </summary>");
-        sb.AppendLine("public static class GeneratedEventServiceCollectionExtensions");
-        sb.AppendLine("{");
-        sb.AppendLine("    /// <summary>");
-        sb.AppendLine("    /// Automatically registers all compile-time discovered event handlers in the service collection.");
-        sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    /// <param name=\"services\">The service collection.</param>");
-        sb.AppendLine("    /// <param name=\"lifetime\">The service lifetime (defaults to Transient).</param>");
-        sb.AppendLine("    /// <returns>The service collection for chaining.</returns>");
-        sb.AppendLine("    public static IServiceCollection AddGeneratedEventHandlers(");
-        sb.AppendLine("        this IServiceCollection services,");
-        sb.AppendLine("        ServiceLifetime lifetime = ServiceLifetime.Transient)");
-        sb.AppendLine("    {");
-        sb.AppendLine("        ArgumentNullException.ThrowIfNull(services);");
-        sb.AppendLine();
+        sb.Append("// <auto-generated />\n");
+        sb.Append("#nullable enable\n\n");
+        sb.Append("namespace Microsoft.Extensions.DependencyInjection;\n\n");
+        sb.Append("using global::Microsoft.Extensions.DependencyInjection;\n");
+        sb.Append("using global::Microsoft.Extensions.DependencyInjection.Extensions;\n\n");
+        sb.Append("/// <summary>\n");
+        sb.Append("/// Provides compile-time generated dependency injection extension methods for discovered event handlers.\n");
+        sb.Append("/// </summary>\n");
+        sb.Append("[global::System.CodeDom.Compiler.GeneratedCode(\"EricksonLopez.Events.Generators\", \"3.0.0\")]\n");
+        sb.Append("[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]\n");
+        sb.Append("public static class GeneratedEventServiceCollectionExtensions\n");
+        sb.Append("{\n");
+        sb.Append("    /// <summary>\n");
+        sb.Append("    /// Registers all compile-time discovered event handlers in the service collection.\n");
+        sb.Append("    /// </summary>\n");
+        sb.Append("    /// <param name=\"services\">The service collection to register handlers in.</param>\n");
+        sb.Append("    /// <param name=\"lifetime\">The service lifetime for registered handlers. The default value is <see cref=\"global::Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped\"/>.</param>\n");
+        sb.Append("    /// <returns>The same <paramref name=\"services\"/> instance so that multiple registration calls can be chained.</returns>\n");
+        sb.Append("    /// <exception cref=\"global::System.ArgumentNullException\"><paramref name=\"services\"/> is <see langword=\"null\"/>.</exception>\n");
+        sb.Append("    public static global::Microsoft.Extensions.DependencyInjection.IServiceCollection AddGeneratedEventHandlers(\n");
+        sb.Append("        this global::Microsoft.Extensions.DependencyInjection.IServiceCollection services,\n");
+        sb.Append("        global::Microsoft.Extensions.DependencyInjection.ServiceLifetime lifetime = global::Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped)\n");
+        sb.Append("    {\n");
+        sb.Append("        global::System.ArgumentNullException.ThrowIfNull(services);\n\n");
+
+        if (hasGeneratedEventRegistry)
+        {
+            sb.Append("        global::EricksonLopez.Events.Registry.StaticEventTypeRegistry.TryInitialize(\n");
+            sb.Append("            global::EricksonLopez.Events.Generated.GeneratedEventRegistry.CreateRegistry());\n\n");
+        }
 
         foreach (var handler in distinctHandlers)
         {
-            sb.AppendLine($"        services.Add(new ServiceDescriptor(");
-            sb.AppendLine($"            typeof({handler.FullHandlerTypeName}),");
-            sb.AppendLine($"            typeof({handler.FullHandlerTypeName}),");
-            sb.AppendLine("            lifetime));");
-            sb.AppendLine();
+            sb.Append("        services.TryAdd(new global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor(\n");
+            sb.Append($"            typeof({handler.FullHandlerTypeName}),\n");
+            sb.Append($"            typeof({handler.FullHandlerTypeName}),\n");
+            sb.Append("            lifetime));\n\n");
 
             foreach (var eventType in handler.HandledEventTypes)
             {
-                var iface = eventType.IsEnvelope ? "IEnvelopeEventHandler" : "IEventHandler";
-                sb.AppendLine($"        services.Add(new ServiceDescriptor(");
-                sb.AppendLine($"            typeof({iface}<{eventType.FullEventTypeName}>),");
-                sb.AppendLine($"            static sp => sp.GetRequiredService<{handler.FullHandlerTypeName}>(),");
-                sb.AppendLine("            lifetime));");
-                sb.AppendLine();
+                var iface = eventType.IsEnvelope
+                    ? "global::EricksonLopez.Events.Contracts.IEnvelopeEventHandler"
+                    : "global::EricksonLopez.Events.Contracts.IEventHandler";
+                sb.Append("        services.Add(new global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor(\n");
+                sb.Append($"            typeof({iface}<{eventType.FullEventTypeName}>),\n");
+                sb.Append($"            static sp => global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<{handler.FullHandlerTypeName}>(sp),\n");
+                sb.Append("            lifetime));\n\n");
 
                 if (!eventType.IsEnvelope)
                 {
-                    sb.AppendLine($"        services.AddSingleton(new EricksonLopez.Events.Bus.Extensions.HandlerRegistrationToken(");
-                    sb.AppendLine($"            typeof({eventType.FullEventTypeName}),");
-                    sb.AppendLine($"            new EricksonLopez.Events.Bus.Registry.HandlerDescriptor(");
-                    sb.AppendLine($"                typeof({handler.FullHandlerTypeName}),");
-                    sb.AppendLine($"                typeof({iface}<{eventType.FullEventTypeName}>),");
-                    sb.AppendLine($"                static (inst, evt, ct) => (({iface}<{eventType.FullEventTypeName}>)inst).HandleAsync(({eventType.FullEventTypeName})evt, ct),");
-                    sb.AppendLine($"                new EricksonLopez.Events.Bus.Registry.HandlerInvoker<{eventType.FullEventTypeName}>(static (inst, evt, ct) => (({iface}<{eventType.FullEventTypeName}>)inst).HandleAsync(evt, ct)))));");
-                    sb.AppendLine();
+                    sb.Append("        services.AddSingleton(new global::EricksonLopez.Events.Bus.Extensions.HandlerRegistrationToken(\n");
+                    sb.Append($"            typeof({eventType.FullEventTypeName}),\n");
+                    sb.Append("            new global::EricksonLopez.Events.Bus.Registry.HandlerDescriptor(\n");
+                    sb.Append($"                typeof({handler.FullHandlerTypeName}),\n");
+                    sb.Append($"                typeof({iface}<{eventType.FullEventTypeName}>),\n");
+                    sb.Append($"                static (inst, evt, ct) => (({iface}<{eventType.FullEventTypeName}>)inst).HandleAsync(({eventType.FullEventTypeName})evt, ct),\n");
+                    sb.Append($"                new global::EricksonLopez.Events.Bus.Registry.HandlerInvoker<{eventType.FullEventTypeName}>(static (inst, evt, ct) => (({iface}<{eventType.FullEventTypeName}>)inst).HandleAsync(evt, ct)))));\n\n");
                 }
                 else
                 {
-                    sb.AppendLine($"        services.AddSingleton(new EricksonLopez.Events.Bus.Extensions.HandlerRegistrationToken(");
-                    sb.AppendLine($"            typeof({eventType.FullEventTypeName}),");
-                    sb.AppendLine($"            new EricksonLopez.Events.Bus.Registry.HandlerDescriptor(");
-                    sb.AppendLine($"                typeof({handler.FullHandlerTypeName}),");
-                    sb.AppendLine($"                typeof({iface}<{eventType.FullEventTypeName}>),");
-                    sb.AppendLine($"                static (inst, evt, ct) =>");
-                    sb.AppendLine($"                {{");
-                    sb.AppendLine($"                    var typedEvent = ({eventType.FullEventTypeName})evt;");
-                    sb.AppendLine($"                    var envelope = EricksonLopez.Events.Context.EventContext.Current as EricksonLopez.Events.Envelopes.IEventEnvelope<{eventType.FullEventTypeName}>");
-                    sb.AppendLine($"                        ?? EricksonLopez.Events.Envelopes.EventEnvelope.Create(typedEvent);");
-                    sb.AppendLine($"                    return (({iface}<{eventType.FullEventTypeName}>)inst).HandleAsync(envelope, ct);");
-                    sb.AppendLine($"                }},");
-                    sb.AppendLine($"                new EricksonLopez.Events.Bus.Registry.HandlerInvoker<{eventType.FullEventTypeName}>(static (inst, evt, ct) =>");
-                    sb.AppendLine($"                {{");
-                    sb.AppendLine($"                    var envelope = EricksonLopez.Events.Context.EventContext.Current as EricksonLopez.Events.Envelopes.IEventEnvelope<{eventType.FullEventTypeName}>");
-                    sb.AppendLine($"                        ?? EricksonLopez.Events.Envelopes.EventEnvelope.Create(evt);");
-                    sb.AppendLine($"                    return (({iface}<{eventType.FullEventTypeName}>)inst).HandleAsync(envelope, ct);");
-                    sb.AppendLine($"                }}))));");
-                    sb.AppendLine();
+                    sb.Append("        services.AddSingleton(new global::EricksonLopez.Events.Bus.Extensions.HandlerRegistrationToken(\n");
+                    sb.Append($"            typeof({eventType.FullEventTypeName}),\n");
+                    sb.Append("            new global::EricksonLopez.Events.Bus.Registry.HandlerDescriptor(\n");
+                    sb.Append($"                typeof({handler.FullHandlerTypeName}),\n");
+                    sb.Append($"                typeof({iface}<{eventType.FullEventTypeName}>),\n");
+                    sb.Append("                static (inst, evt, ct) =>\n");
+                    sb.Append("                {\n");
+                    sb.Append($"                    var typedEvent = ({eventType.FullEventTypeName})evt;\n");
+                    sb.Append($"                    var envelope = global::EricksonLopez.Events.Context.EventContext.Current as global::EricksonLopez.Events.Envelopes.IEventEnvelope<{eventType.FullEventTypeName}>\n");
+                    sb.Append("                        ?? global::EricksonLopez.Events.Envelopes.EventEnvelope.Create(typedEvent, global::EricksonLopez.Events.Context.EventContext.Metadata);\n");
+                    sb.Append($"                    return (({iface}<{eventType.FullEventTypeName}>)inst).HandleAsync(envelope, ct);\n");
+                    sb.Append("                },\n");
+                    sb.Append($"                new global::EricksonLopez.Events.Bus.Registry.HandlerInvoker<{eventType.FullEventTypeName}>(static (inst, evt, ct) =>\n");
+                    sb.Append("                {\n");
+                    sb.Append($"                    var envelope = global::EricksonLopez.Events.Context.EventContext.Current as global::EricksonLopez.Events.Envelopes.IEventEnvelope<{eventType.FullEventTypeName}>\n");
+                    sb.Append("                        ?? global::EricksonLopez.Events.Envelopes.EventEnvelope.Create(evt, global::EricksonLopez.Events.Context.EventContext.Metadata);\n");
+                    sb.Append($"                    return (({iface}<{eventType.FullEventTypeName}>)inst).HandleAsync(envelope, ct);\n");
+                    sb.Append("                }))));\n\n");
                 }
             }
         }
 
-        sb.AppendLine("        return services;");
-        sb.AppendLine("    }");
-        sb.AppendLine("}");
+        sb.Append("        return services;\n");
+        sb.Append("    }\n");
+        sb.Append("}\n");
 
         spc.AddSource("GeneratedEventServiceCollectionExtensions.g.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
     }
+
+    private readonly record struct CompilationCapabilities(
+        bool CanEmitHandlerExtensions,
+        bool HasEnvelopeConverterFactory,
+        string? AssemblyEventSource);
 
     private sealed record EventTypeModel(
         string FullTypeName,
         string EventName,
         uint Version,
-        string? Source);
+        string? Source,
+        bool ImplementsIEvent,
+        bool IsPublic);
 
     private sealed record HandledEventTypeModel(
         string FullEventTypeName,
@@ -331,5 +490,47 @@ public sealed class EventIncrementalGenerator : IIncrementalGenerator
 
     private sealed record HandlerTypeModel(
         string FullHandlerTypeName,
-        List<HandledEventTypeModel> HandledEventTypes);
+        EquatableArray<HandledEventTypeModel> HandledEventTypes);
+
+    internal readonly struct EquatableArray<T> : IEquatable<EquatableArray<T>>, IEnumerable<T>
+        where T : IEquatable<T>
+    {
+        private readonly T[]? _array;
+
+        public EquatableArray(T[] array) => _array = array;
+
+        public int Count => _array?.Length ?? 0;
+
+        public bool Equals(EquatableArray<T> other)
+        {
+            if (_array is null) return other._array is null;
+            if (other._array is null) return false;
+            if (ReferenceEquals(_array, other._array)) return true;
+            if (_array.Length != other._array.Length) return false;
+            for (int i = 0; i < _array.Length; i++)
+            {
+                if (!_array[i].Equals(other._array[i])) return false;
+            }
+            return true;
+        }
+
+        public override bool Equals(object? obj) => obj is EquatableArray<T> other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            if (_array is null) return 0;
+            unchecked
+            {
+                int hash = 17;
+                for (int i = 0; i < _array.Length; i++)
+                {
+                    hash = hash * 31 + _array[i].GetHashCode();
+                }
+                return hash;
+            }
+        }
+
+        public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)(_array ?? Array.Empty<T>())).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 }

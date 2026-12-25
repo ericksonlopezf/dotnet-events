@@ -1,34 +1,29 @@
 ﻿# Architecture Diagrams — EricksonLopez.Events
 
-All diagrams are auto-generated from the public API surface as of the last Showcase synchronization.
-The Showcase at `samples/ECommerce.Sample/ECommerce.App` is the **executable source of truth**.
+All diagrams are grounded in the Phase 1 AST public API surface and synchronized with the canonical executable showcase at [`samples/EricksonLopez.Events.Showcase`](../samples/EricksonLopez.Events.Showcase/EricksonLopez.Events.Showcase.csproj).
 
 ---
 
 ## 1. Package Dependency Graph
 
 ```mermaid
-graph TD
-    Contracts["EricksonLopez.Events.Contracts\nIEvent · IDomainEvent · IIntegrationEvent\nIEventHandler · IEventPublisher · IEventBus\nIdentifiers · Attributes · Envelopes · Metadata"]
+flowchart TD
+    Contracts["EricksonLopez.Events.Contracts (IEvent, IDomainEvent, IIntegrationEvent, Envelopes, Metadata, Identifiers, Registries)"]
+    Core["EricksonLopez.Events (EventBus, MiddlewarePipeline, IExecutionStrategy, Diagnostics, InMemoryEventPublisher)"]
+    CloudEvents["EricksonLopez.Events.CloudEvents (CloudEvent&lt;TData&gt;, ToCloudEvent, ToEventEnvelope, CloudEventsJsonSerializerContext)"]
+    OTel["EricksonLopez.Events.OpenTelemetry (AddEventsInstrumentation, AddEventsTracePropagation, EventTraceContextPropagator)"]
+    STJ["EricksonLopez.Events.Serialization.SystemTextJson (AddEventsConverters, CreateDefaultOptions, PolymorphicEventEnvelopeJsonConverter)"]
+    Testing["EricksonLopez.Events.Testing (FakeEventPublisher, TestEventHandler&lt;T&gt;, EventTestBuilder)"]
+    Generators["EricksonLopez.Events.Generators (EventIncrementalGenerator, ELE001-ELE007)"]
 
-    Core["EricksonLopez.Events\nEventBus · Middleware · Registry\nDI Extensions · Diagnostics · Dispatch"]
-
-    CloudEvents["EricksonLopez.Events.CloudEvents\nCloudEvent&lt;TData&gt;\nToCloudEvent() · ToEventEnvelope()"]
-
-    OTel["EricksonLopez.Events.OpenTelemetry\nAddEventsInstrumentation()\nTracerProvider · MeterProvider"]
-
-    STJ["EricksonLopez.Events.Serialization.SystemTextJson\nAddEventsConverters()\nCreateDefaultOptions()\n8 typed JSON converters"]
-
-    Testing["EricksonLopez.Events.Testing\nFakeEventPublisher\nTestEventHandler&lt;T&gt;\nEventTestBuilder"]
-
-    Generators["EricksonLopez.Events.Generators\nRoslyn Source Generator\nGeneratedEventRegistry\nAOT handler registration"]
-
-    Contracts --> Core
-    Contracts --> CloudEvents
-    Contracts --> STJ
-    Contracts --> Testing
-    Core --> OTel
-    Core --> STJ
+    Core --> Contracts
+    CloudEvents --> Contracts
+    CloudEvents --> STJ
+    STJ --> Contracts
+    OTel --> Core
+    Testing --> Core
+    Generators -. "Compile-Time Analysis" .-> Contracts
+    Generators -. "Compile-Time Codegen" .-> Core
 ```
 
 ---
@@ -38,58 +33,51 @@ graph TD
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Caller as Application Service / Aggregate
-    participant Bus as IEventBus (EventBus)
-    participant Diag as EventsDiagnostics
-    participant Ctx as EventContext (AsyncLocal)
-    participant Pipe as MiddlewarePipeline
-    participant Strat as IExecutionStrategy
-    participant Scope as IServiceScope
-    participant Handler as IEventHandler&lt;T&gt;
+    actor Caller as "Application Service / Aggregate"
+    participant Bus as "IEventBus (EventBus)"
+    participant Diag as "EventBusDiagnostics"
+    participant Ctx as "EventContext (AsyncLocal)"
+    participant Pipe as "MiddlewarePipeline"
+    participant Strat as "IExecutionStrategy"
+    participant Scope as "IServiceScope"
+    participant Handler as "IEventHandler<T>"
 
-    Caller->>Bus: PublishAsync&lt;TEvent&gt;(event, ct)
-    Bus->>Bus: Check MaxReentrancyDepth (AsyncLocal)
-    Bus->>Diag: StartPublishActivity(event)
+    Caller->>Bus: "PublishAsync<TEvent>(eventInstance, ct)"
+    Bus->>Bus: "Check MaxReentrancyDepth and MaxTotalCascadeDispatches"
+    Bus->>Diag: "StartPublishActivity<TEvent>(eventInstance)"
     activate Diag
-    Bus->>Ctx: SetCurrent(envelope)
+    Bus->>Ctx: "SetCurrent(envelope)"
     activate Ctx
-    Bus->>Diag: RecordEventPublished(eventTypeName)
-
-    Bus->>Pipe: Build pipeline from IEventMiddleware[]
+    Bus->>Pipe: "Build pipeline from IEventMiddleware[]"
     activate Pipe
-    Note over Pipe: Middleware 1 to N to Terminal
-
-    Pipe->>Strat: ExecuteAsync(handlers, event, sp, options, ct)
+    Pipe->>Strat: "ExecuteAsync<TEvent>(handlers, eventInstance, sp, options, ct)"
     activate Strat
 
-    alt ExecutionMode == Sequential
-        loop Each Handler
-            Strat->>Scope: CreateScope() if ScopePolicy != ReuseAmbientScope
-            Scope->>Handler: HandleAsync(event, ct)
-            Handler-->>Strat: ValueTask done
-            Strat->>Diag: RecordEventHandled(name, ms, success)
+    alt "ExecutionMode == Sequential"
+        loop "Each Handler"
+            Strat->>Scope: "CreateScope() when CreatePerHandler"
+            Scope->>Handler: "HandleAsync(eventInstance, ct)"
+            Handler-->>Strat: "ValueTask completed"
         end
-    else ExecutionMode == Parallel
-        Note over Strat: Parallel.ForEachAsync (MaxDegreeOfParallelism)
-        par Concurrent
-            Strat->>Scope: CreateScope()
-            Scope->>Handler: HandleAsync(event, ct)
+    else "ExecutionMode == Parallel"
+        par "Concurrent Handler Tasks"
+            Strat->>Scope: "CreateScope() per handler"
+            Scope->>Handler: "HandleAsync(eventInstance, ct)"
         and
-            Strat->>Scope: CreateScope()
-            Scope->>Handler: HandleAsync(event, ct)
+            Strat->>Scope: "CreateScope() per handler"
+            Scope->>Handler: "HandleAsync(eventInstance, ct)"
         end
-        Strat->>Diag: RecordEventHandled per handler
     end
 
-    Strat-->>Pipe: done
+    Strat-->>Pipe: "Complete"
     deactivate Strat
-    Pipe-->>Bus: done
+    Pipe-->>Bus: "Complete"
     deactivate Pipe
-    Ctx-->>Bus: restore
+    Bus->>Diag: "RecordPublish(eventType, elapsedMs, count, success)"
+    Bus->>Ctx: "Dispose() restores previous envelope"
     deactivate Ctx
-    Diag-->>Bus: stop activity
     deactivate Diag
-    Bus-->>Caller: ValueTask completed
+    Bus-->>Caller: "ValueTask completed"
 ```
 
 ---
@@ -100,10 +88,10 @@ sequenceDiagram
 flowchart LR
     subgraph Build["MiddlewarePipeline.Build&lt;TEvent&gt;(middlewares, terminal)"]
         direction LR
-        T["Terminal (EventMiddlewareDelegate&lt;T&gt;)"]
-        M2["Middleware N (IEventMiddleware)"]
-        M1["Middleware 2 (IEventMiddleware)"]
         M0["Middleware 1 (IEventMiddleware)"]
+        M1["Middleware 2 (IEventMiddleware)"]
+        M2["Middleware N (IEventMiddleware)"]
+        T["Terminal (EventMiddlewareDelegate&lt;T&gt;)"]
         M0 -->|"InvokeAsync(evt, next, ct)"| M1
         M1 -->|"InvokeAsync(evt, next, ct)"| M2
         M2 -->|"InvokeAsync(evt, next, ct)"| T
@@ -119,15 +107,14 @@ flowchart LR
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Empty: initial state (EventTypeRegistry.Empty)
-    Empty --> Initialized: SetCurrent(registry, allowOverride=false)
-    Empty --> Initialized: SetCurrent(registry, allowOverride=true)
-    Initialized --> Initialized: SetCurrent(registry, allowOverride=true)
-    Initialized --> Empty: Reset() — not frozen
-    Initialized --> Frozen: Freeze()
-    Frozen --> Frozen: IsFrozen = true
-    Initialized --> Error_AlreadyInit: SetCurrent() allowOverride=false already initialized
-    Frozen --> Error_Frozen: SetCurrent() or Reset() when frozen
+    [*] --> Empty : "Initial state (EventTypeRegistry.Empty)"
+    Empty --> Initialized : "SetCurrent() or TryInitialize()"
+    Initialized --> Initialized : "SetCurrent(registry, allowOverride = true)"
+    Initialized --> Empty : "Reset() when not frozen"
+    Initialized --> Frozen : "Freeze()"
+    Frozen --> Frozen : "IsFrozen == true"
+    Initialized --> Error_AlreadyInit : "SetCurrent() with allowOverride = false"
+    Frozen --> Error_Frozen : "SetCurrent() or Reset() when frozen"
 ```
 
 ---
@@ -137,14 +124,14 @@ stateDiagram-v2
 ```mermaid
 flowchart TD
     Dispatch["EventBus dispatches event to N handlers"]
-    Dispatch --> H1["Handler 1 — OK"]
-    Dispatch --> H2["Handler 2 — FAIL"]
-    Dispatch --> H3["Handler 3 — OK"]
-    H2 --> Policy{ErrorHandlingPolicy}
-    Policy -->|FailFast| FF["Stop immediately. Rethrow first exception. Remaining handlers DO NOT run"]
-    Policy -->|AggregateAndContinue| Agg["Continue remaining handlers. Collect all exceptions. Throw EventDispatchException"]
+    Dispatch --> H1["Handler 1 - OK"]
+    Dispatch --> H2["Handler 2 - FAIL"]
+    Dispatch --> H3["Handler 3 - OK"]
+    H2 --> Policy{"ErrorHandlingPolicy?"}
+    Policy -- "FailFast" --> FF["Stop immediately and rethrow first exception"]
+    Policy -- "AggregateAndContinue" --> Agg["Continue remaining handlers and throw EventDispatchException"]
     FF --> FFResult["Caller catches original exception type"]
-    Agg --> AggResult["Caller catches EventDispatchException with InnerExceptions list"]
+    Agg --> AggResult["Caller catches EventDispatchException with InnerExceptions"]
 ```
 
 ---
@@ -158,16 +145,16 @@ flowchart LR
         Meta["EventMetadata"]
         Envelope["EventEnvelope&lt;TEvent&gt;"]
     end
-    subgraph CloudEventsSpec["CloudEvents v1.0 CNCF"]
-        CE["CloudEvent&lt;TData&gt; specversion:1.0"]
+    subgraph CloudEventsSpec["CloudEvents v1.0.2 CNCF"]
+        CE["CloudEvent&lt;TData&gt; (specversion 1.0)"]
     end
     subgraph Transport["Broker / HTTP"]
-        JSON["JSON payload"]
+        JSON["UTF-8 JSON payload"]
     end
     Event --> Envelope
     Meta --> Envelope
     Envelope -->|"ToCloudEvent(defaultSource)"| CE
     CE -->|"ToEventEnvelope()"| Envelope
-    CE -->|"ConfigureForCloudEvents()"| JSON
+    CE -->|"AddCloudEventsJsonContext()"| JSON
     JSON --> CE
 ```

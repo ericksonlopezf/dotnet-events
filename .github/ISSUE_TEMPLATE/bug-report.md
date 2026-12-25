@@ -13,12 +13,12 @@ assignees: "ericksonlopezf"
 ## 📦 Package(s) & Version(s) Affected
 
 - Package Name: `EricksonLopez.Events...`
-- Package Version: `2.0.0`
+- Package Version: `3.0.0` (or `2.0.0`)
 
 ## ⚙️ Environment Details
 
-- **.NET SDK Version**: (e.g. `10.0.302`)
-- **Target Framework**: (`net10.0`, `net9.0`, `net8.0`)
+- **.NET SDK Version**: (e.g. `10.0.100`)
+- **Target Framework**: (`net10.0`)
 - **OS / Platform**: (Windows 11, Ubuntu 24.04, macOS Sonoma)
 - **Architecture**: (`x64`, `arm64`)
 - **Native AOT Enabled**: (Yes / No / Trimming Only)

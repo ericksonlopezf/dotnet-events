@@ -41,20 +41,24 @@ public sealed class IdentifiersDefaultInvariantsTests
     }
 
     [Fact]
-    public void DefaultEventVersion_ConsistentEqualityAndStringRepresentation()
+    public void EventVersion_DefaultStruct_MaintainsConsistentEqualityAndStringRepresentation()
     {
-        // Validates EVT-MOD-001 Remediation:
-        // default(EventVersion) now normalizes to 1, consistent with EventVersion.V1
+        // Validates EVENTS-ID-001 Remediation:
+        // default(EventVersion) preserves IsUninitialized == true (Leibniz-consistent inequality with V1)
+        // while projecting effective Value == 1u and "1" string formatting.
         EventVersion defaultVersion = default;
 
+        defaultVersion.IsUninitialized.Should().BeTrue();
+        EventVersion.V1.IsUninitialized.Should().BeFalse();
         defaultVersion.Value.Should().Be(1u);
         defaultVersion.ToString().Should().Be("1");
 
-        // String representations match:
+        // String representations and numeric ordering match effective V1:
         (defaultVersion.ToString() == EventVersion.V1.ToString()).Should().BeTrue();
+        defaultVersion.CompareTo(EventVersion.V1).Should().Be(0);
 
-        // Value equality succeeds:
-        (defaultVersion == EventVersion.V1).Should().BeTrue();
+        // Leibniz's Law: unequal IsUninitialized observable properties entail structural inequality:
+        (defaultVersion == EventVersion.V1).Should().BeFalse();
         (defaultVersion <= EventVersion.V1).Should().BeTrue();
     }
 }

@@ -42,7 +42,7 @@ public sealed class MultipleHandlersDiscoveredExecutionTests
     }
 
     [Fact]
-    public async Task WhenMultipleHandlersRegisteredViaAddEventHandler_BothHandlersMustBeExecutedExactlyOnce()
+    public async Task AddEventHandler_MultipleHandlersRegistered_ExecutesEachHandlerExactlyOnce()
     {
         // Verified Remediation for EVT-HIGH-001 — Post-Fix 1:
         // After removing late-binding DI discovery, handlers MUST use AddEventHandler().
