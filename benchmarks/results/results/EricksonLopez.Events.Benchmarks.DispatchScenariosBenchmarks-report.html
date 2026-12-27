@@ -2,7 +2,7 @@
 <html lang='en'>
 <head>
 <meta charset='utf-8' />
-<title>EricksonLopez.Events.Benchmarks.DispatchScenariosBenchmarks-20261220-073050</title>
+<title>EricksonLopez.Events.Benchmarks.DispatchScenariosBenchmarks-20261227-080513</title>
 
 <style type="text/css">
 	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
@@ -14,41 +14,30 @@
 <body>
 <pre><code>
 BenchmarkDotNet v0.15.8, Linux Ubuntu 26.04.1 LTS (Resolute Raccoon)
-AMD EPYC 9V45 4.30GHz, 1 CPU, 4 logical and 2 physical cores
+AMD EPYC 7763 2.60GHz, 1 CPU, 4 logical and 2 physical cores
 .NET SDK 10.0.405
-  [Host]    : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
-  .NET 10.0 : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
-  ShortRun  : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
+  [Host]    : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v3
+  .NET 10.0 : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v3
+  ShortRun  : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v3
 </code></pre>
-<pre><code></code></pre>
+<pre><code>Runtime=.NET 10.0  
+</code></pre>
 
 <table>
-<thead><tr><th>Method                 </th><th>Job</th><th>Runtime</th><th>IterationCount</th><th>LaunchCount</th><th>WarmupCount</th><th>Mean  </th><th>Error </th><th>StdDev</th><th>Ratio</th><th>RatioSD</th><th>Gen0</th><th>Allocated</th><th>Alloc Ratio</th>
+<thead><tr><th>Method                 </th><th>Job</th><th>Toolchain</th><th>IterationCount</th><th>LaunchCount</th><th>WarmupCount</th><th>Mean  </th><th>Error  </th><th>StdDev</th><th>Median</th><th>Min   </th><th>Max   </th><th>P50   </th><th>P90   </th><th>P95   </th><th>Op/s </th><th>P99    </th><th>P99.9  </th><th>Ratio</th><th>RatioSD</th><th>Gen0</th><th>Allocated</th><th>Alloc Ratio</th>
 </tr>
-</thead><tbody><tr><td>Publish_1Handler</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>200.6 ns</td><td>3.83 ns</td><td>3.58 ns</td><td>?</td><td>?</td><td>0.0372</td><td>624 B</td><td>?</td>
-</tr><tr><td>Publish_5Handlers</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>429.1 ns</td><td>8.20 ns</td><td>8.06 ns</td><td>?</td><td>?</td><td>0.0372</td><td>624 B</td><td>?</td>
-</tr><tr><td>Publish_10Handlers</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>731.8 ns</td><td>13.86 ns</td><td>12.29 ns</td><td>?</td><td>?</td><td>0.0372</td><td>624 B</td><td>?</td>
-</tr><tr><td>Publish_50Handlers</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>2,987.3 ns</td><td>41.75 ns</td><td>39.06 ns</td><td>?</td><td>?</td><td>0.0343</td><td>624 B</td><td>?</td>
-</tr><tr><td>Publish_100Events_Sequential</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>19,324.7 ns</td><td>370.64 ns</td><td>328.56 ns</td><td>?</td><td>?</td><td>3.7231</td><td>62401 B</td><td>?</td>
-</tr><tr><td>Publish_1000Events_Sequential</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>197,177.6 ns</td><td>2,193.17 ns</td><td>1,944.19 ns</td><td>?</td><td>?</td><td>37.1094</td><td>624009 B</td><td>?</td>
-</tr><tr><td>Publish_1Handler</td><td>.NET 8.0</td><td>.NET 8.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
-</tr><tr><td>Publish_5Handlers</td><td>.NET 8.0</td><td>.NET 8.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
-</tr><tr><td>Publish_10Handlers</td><td>.NET 8.0</td><td>.NET 8.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
-</tr><tr><td>Publish_50Handlers</td><td>.NET 8.0</td><td>.NET 8.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
-</tr><tr><td>Publish_100Events_Sequential</td><td>.NET 8.0</td><td>.NET 8.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
-</tr><tr><td>Publish_1000Events_Sequential</td><td>.NET 8.0</td><td>.NET 8.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
-</tr><tr><td>Publish_1Handler</td><td>.NET 9.0</td><td>.NET 9.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
-</tr><tr><td>Publish_5Handlers</td><td>.NET 9.0</td><td>.NET 9.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
-</tr><tr><td>Publish_10Handlers</td><td>.NET 9.0</td><td>.NET 9.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
-</tr><tr><td>Publish_50Handlers</td><td>.NET 9.0</td><td>.NET 9.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
-</tr><tr><td>Publish_100Events_Sequential</td><td>.NET 9.0</td><td>.NET 9.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
-</tr><tr><td>Publish_1000Events_Sequential</td><td>.NET 9.0</td><td>.NET 9.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>NA</td><td>?</td>
-</tr><tr><td>Publish_1Handler</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>192.5 ns</td><td>33.11 ns</td><td>1.82 ns</td><td>?</td><td>?</td><td>0.0372</td><td>624 B</td><td>?</td>
-</tr><tr><td>Publish_5Handlers</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>439.6 ns</td><td>218.26 ns</td><td>11.96 ns</td><td>?</td><td>?</td><td>0.0372</td><td>624 B</td><td>?</td>
-</tr><tr><td>Publish_10Handlers</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>713.6 ns</td><td>144.02 ns</td><td>7.89 ns</td><td>?</td><td>?</td><td>0.0372</td><td>624 B</td><td>?</td>
-</tr><tr><td>Publish_50Handlers</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>3,027.4 ns</td><td>104.53 ns</td><td>5.73 ns</td><td>?</td><td>?</td><td>0.0343</td><td>624 B</td><td>?</td>
-</tr><tr><td>Publish_100Events_Sequential</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>20,528.2 ns</td><td>4,402.37 ns</td><td>241.31 ns</td><td>?</td><td>?</td><td>3.7231</td><td>62401 B</td><td>?</td>
-</tr><tr><td>Publish_1000Events_Sequential</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>202,350.0 ns</td><td>30,754.99 ns</td><td>1,685.78 ns</td><td>?</td><td>?</td><td>37.1094</td><td>624009 B</td><td>?</td>
+</thead><tbody><tr><td>Publish_1Handler</td><td>.NET 10.0</td><td>net10.0</td><td>Default</td><td>Default</td><td>Default</td><td>393.1 ns</td><td>2.72 ns</td><td>2.54 ns</td><td>392.9 ns</td><td>390.0 ns</td><td>398.6 ns</td><td>392.9 ns</td><td>395.6 ns</td><td>396.7 ns</td><td>2,543,678.3</td><td>398.26 ns</td><td>398.61 ns</td><td>1.00</td><td>0.01</td><td>0.0329</td><td>552 B</td><td>1.00</td>
+</tr><tr><td>Publish_5Handlers</td><td>.NET 10.0</td><td>net10.0</td><td>Default</td><td>Default</td><td>Default</td><td>804.3 ns</td><td>5.87 ns</td><td>5.49 ns</td><td>803.3 ns</td><td>795.4 ns</td><td>813.7 ns</td><td>803.3 ns</td><td>812.8 ns</td><td>813.6 ns</td><td>1,243,308.8</td><td>813.65 ns</td><td>813.67 ns</td><td>2.05</td><td>0.02</td><td>0.0324</td><td>552 B</td><td>1.00</td>
+</tr><tr><td>Publish_10Handlers</td><td>.NET 10.0</td><td>net10.0</td><td>Default</td><td>Default</td><td>Default</td><td>1,367.2 ns</td><td>4.87 ns</td><td>4.32 ns</td><td>1,366.9 ns</td><td>1,361.9 ns</td><td>1,376.9 ns</td><td>1,366.9 ns</td><td>1,372.8 ns</td><td>1,375.2 ns</td><td>731,426.8</td><td>1,376.55 ns</td><td>1,376.84 ns</td><td>3.48</td><td>0.02</td><td>0.0324</td><td>552 B</td><td>1.00</td>
+</tr><tr><td>Publish_50Handlers</td><td>.NET 10.0</td><td>net10.0</td><td>Default</td><td>Default</td><td>Default</td><td>4,947.0 ns</td><td>17.86 ns</td><td>14.91 ns</td><td>4,944.0 ns</td><td>4,933.8 ns</td><td>4,987.3 ns</td><td>4,944.0 ns</td><td>4,964.2 ns</td><td>4,975.4 ns</td><td>202,141.5</td><td>4,984.89 ns</td><td>4,987.02 ns</td><td>12.58</td><td>0.09</td><td>0.0305</td><td>552 B</td><td>1.00</td>
+</tr><tr><td>Publish_100Events_Sequential</td><td>.NET 10.0</td><td>net10.0</td><td>Default</td><td>Default</td><td>Default</td><td>39,720.8 ns</td><td>210.34 ns</td><td>186.46 ns</td><td>39,668.2 ns</td><td>39,470.9 ns</td><td>40,063.3 ns</td><td>39,668.2 ns</td><td>40,025.9 ns</td><td>40,051.1 ns</td><td>25,175.7</td><td>40,060.88 ns</td><td>40,063.08 ns</td><td>101.04</td><td>0.78</td><td>3.2959</td><td>55201 B</td><td>100.00</td>
+</tr><tr><td>Publish_1000Events_Sequential</td><td>.NET 10.0</td><td>net10.0</td><td>Default</td><td>Default</td><td>Default</td><td>418,405.7 ns</td><td>3,021.02 ns</td><td>2,825.87 ns</td><td>418,336.8 ns</td><td>414,544.7 ns</td><td>423,207.5 ns</td><td>418,336.8 ns</td><td>422,905.5 ns</td><td>423,121.2 ns</td><td>2,390.0</td><td>423,190.23 ns</td><td>423,205.76 ns</td><td>1,064.33</td><td>9.62</td><td>32.7148</td><td>552008 B</td><td>1,000.01</td>
+</tr><tr><td>Publish_1Handler</td><td>ShortRun</td><td>Default</td><td>3</td><td>1</td><td>3</td><td>472.7 ns</td><td>46.86 ns</td><td>2.57 ns</td><td>472.0 ns</td><td>470.7 ns</td><td>475.6 ns</td><td>472.0 ns</td><td>474.9 ns</td><td>475.3 ns</td><td>2,115,289.5</td><td>475.54 ns</td><td>475.61 ns</td><td>1.00</td><td>0.01</td><td>0.0329</td><td>552 B</td><td>1.00</td>
+</tr><tr><td>Publish_5Handlers</td><td>ShortRun</td><td>Default</td><td>3</td><td>1</td><td>3</td><td>798.2 ns</td><td>49.58 ns</td><td>2.72 ns</td><td>797.0 ns</td><td>796.2 ns</td><td>801.3 ns</td><td>797.0 ns</td><td>800.4 ns</td><td>800.9 ns</td><td>1,252,838.5</td><td>801.21 ns</td><td>801.28 ns</td><td>1.69</td><td>0.01</td><td>0.0324</td><td>552 B</td><td>1.00</td>
+</tr><tr><td>Publish_10Handlers</td><td>ShortRun</td><td>Default</td><td>3</td><td>1</td><td>3</td><td>1,279.8 ns</td><td>76.83 ns</td><td>4.21 ns</td><td>1,279.3 ns</td><td>1,275.8 ns</td><td>1,284.2 ns</td><td>1,279.3 ns</td><td>1,283.2 ns</td><td>1,283.7 ns</td><td>781,391.5</td><td>1,284.11 ns</td><td>1,284.19 ns</td><td>2.71</td><td>0.01</td><td>0.0324</td><td>552 B</td><td>1.00</td>
+</tr><tr><td>Publish_50Handlers</td><td>ShortRun</td><td>Default</td><td>3</td><td>1</td><td>3</td><td>5,204.6 ns</td><td>500.23 ns</td><td>27.42 ns</td><td>5,206.7 ns</td><td>5,176.1 ns</td><td>5,230.8 ns</td><td>5,206.7 ns</td><td>5,226.0 ns</td><td>5,228.4 ns</td><td>192,139.2</td><td>5,230.34 ns</td><td>5,230.78 ns</td><td>11.01</td><td>0.07</td><td>0.0305</td><td>552 B</td><td>1.00</td>
+</tr><tr><td>Publish_100Events_Sequential</td><td>ShortRun</td><td>Default</td><td>3</td><td>1</td><td>3</td><td>41,085.9 ns</td><td>3,864.15 ns</td><td>211.81 ns</td><td>41,069.9 ns</td><td>40,882.5 ns</td><td>41,305.2 ns</td><td>41,069.9 ns</td><td>41,258.2 ns</td><td>41,281.7 ns</td><td>24,339.3</td><td>41,300.54 ns</td><td>41,304.78 ns</td><td>86.91</td><td>0.56</td><td>3.2959</td><td>55201 B</td><td>100.00</td>
+</tr><tr><td>Publish_1000Events_Sequential</td><td>ShortRun</td><td>Default</td><td>3</td><td>1</td><td>3</td><td>394,057.4 ns</td><td>218,176.07 ns</td><td>11,958.97 ns</td><td>387,291.0 ns</td><td>387,015.7 ns</td><td>407,865.5 ns</td><td>387,291.0 ns</td><td>403,750.6 ns</td><td>405,808.1 ns</td><td>2,537.7</td><td>407,454.04 ns</td><td>407,824.38 ns</td><td>833.56</td><td>22.26</td><td>32.7148</td><td>552008 B</td><td>1,000.01</td>
 </tr></tbody></table>
 </body>
 </html>

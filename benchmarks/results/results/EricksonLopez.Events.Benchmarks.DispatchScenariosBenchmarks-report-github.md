@@ -1,51 +1,27 @@
 ```
 
 BenchmarkDotNet v0.15.8, Linux Ubuntu 26.04.1 LTS (Resolute Raccoon)
-AMD EPYC 9V45 4.30GHz, 1 CPU, 4 logical and 2 physical cores
+AMD EPYC 7763 2.60GHz, 1 CPU, 4 logical and 2 physical cores
 .NET SDK 10.0.405
-  [Host]    : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
-  .NET 10.0 : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
-  ShortRun  : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
+  [Host]    : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v3
+  .NET 10.0 : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v3
+  ShortRun  : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v3
 
+Runtime=.NET 10.0  
 
 ```
-| Method                        | Job       | Runtime   | IterationCount | LaunchCount | WarmupCount | Mean         | Error        | StdDev      | Ratio | RatioSD | Gen0    | Allocated | Alloc Ratio |
-|------------------------------ |---------- |---------- |--------------- |------------ |------------ |-------------:|-------------:|------------:|------:|--------:|--------:|----------:|------------:|
-| Publish_1Handler              | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     |     200.6 ns |      3.83 ns |     3.58 ns |     ? |       ? |  0.0372 |     624 B |           ? |
-| Publish_5Handlers             | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     |     429.1 ns |      8.20 ns |     8.06 ns |     ? |       ? |  0.0372 |     624 B |           ? |
-| Publish_10Handlers            | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     |     731.8 ns |     13.86 ns |    12.29 ns |     ? |       ? |  0.0372 |     624 B |           ? |
-| Publish_50Handlers            | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     |   2,987.3 ns |     41.75 ns |    39.06 ns |     ? |       ? |  0.0343 |     624 B |           ? |
-| Publish_100Events_Sequential  | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     |  19,324.7 ns |    370.64 ns |   328.56 ns |     ? |       ? |  3.7231 |   62401 B |           ? |
-| Publish_1000Events_Sequential | .NET 10.0 | .NET 10.0 | Default        | Default     | Default     | 197,177.6 ns |  2,193.17 ns | 1,944.19 ns |     ? |       ? | 37.1094 |  624009 B |           ? |
-| Publish_1Handler              | .NET 8.0  | .NET 8.0  | Default        | Default     | Default     |           NA |           NA |          NA |     ? |       ? |      NA |        NA |           ? |
-| Publish_5Handlers             | .NET 8.0  | .NET 8.0  | Default        | Default     | Default     |           NA |           NA |          NA |     ? |       ? |      NA |        NA |           ? |
-| Publish_10Handlers            | .NET 8.0  | .NET 8.0  | Default        | Default     | Default     |           NA |           NA |          NA |     ? |       ? |      NA |        NA |           ? |
-| Publish_50Handlers            | .NET 8.0  | .NET 8.0  | Default        | Default     | Default     |           NA |           NA |          NA |     ? |       ? |      NA |        NA |           ? |
-| Publish_100Events_Sequential  | .NET 8.0  | .NET 8.0  | Default        | Default     | Default     |           NA |           NA |          NA |     ? |       ? |      NA |        NA |           ? |
-| Publish_1000Events_Sequential | .NET 8.0  | .NET 8.0  | Default        | Default     | Default     |           NA |           NA |          NA |     ? |       ? |      NA |        NA |           ? |
-| Publish_1Handler              | .NET 9.0  | .NET 9.0  | Default        | Default     | Default     |           NA |           NA |          NA |     ? |       ? |      NA |        NA |           ? |
-| Publish_5Handlers             | .NET 9.0  | .NET 9.0  | Default        | Default     | Default     |           NA |           NA |          NA |     ? |       ? |      NA |        NA |           ? |
-| Publish_10Handlers            | .NET 9.0  | .NET 9.0  | Default        | Default     | Default     |           NA |           NA |          NA |     ? |       ? |      NA |        NA |           ? |
-| Publish_50Handlers            | .NET 9.0  | .NET 9.0  | Default        | Default     | Default     |           NA |           NA |          NA |     ? |       ? |      NA |        NA |           ? |
-| Publish_100Events_Sequential  | .NET 9.0  | .NET 9.0  | Default        | Default     | Default     |           NA |           NA |          NA |     ? |       ? |      NA |        NA |           ? |
-| Publish_1000Events_Sequential | .NET 9.0  | .NET 9.0  | Default        | Default     | Default     |           NA |           NA |          NA |     ? |       ? |      NA |        NA |           ? |
-| Publish_1Handler              | ShortRun  | .NET 10.0 | 3              | 1           | 3           |     192.5 ns |     33.11 ns |     1.82 ns |     ? |       ? |  0.0372 |     624 B |           ? |
-| Publish_5Handlers             | ShortRun  | .NET 10.0 | 3              | 1           | 3           |     439.6 ns |    218.26 ns |    11.96 ns |     ? |       ? |  0.0372 |     624 B |           ? |
-| Publish_10Handlers            | ShortRun  | .NET 10.0 | 3              | 1           | 3           |     713.6 ns |    144.02 ns |     7.89 ns |     ? |       ? |  0.0372 |     624 B |           ? |
-| Publish_50Handlers            | ShortRun  | .NET 10.0 | 3              | 1           | 3           |   3,027.4 ns |    104.53 ns |     5.73 ns |     ? |       ? |  0.0343 |     624 B |           ? |
-| Publish_100Events_Sequential  | ShortRun  | .NET 10.0 | 3              | 1           | 3           |  20,528.2 ns |  4,402.37 ns |   241.31 ns |     ? |       ? |  3.7231 |   62401 B |           ? |
-| Publish_1000Events_Sequential | ShortRun  | .NET 10.0 | 3              | 1           | 3           | 202,350.0 ns | 30,754.99 ns | 1,685.78 ns |     ? |       ? | 37.1094 |  624009 B |           ? |
-
-Benchmarks with issues:
-  DispatchScenariosBenchmarks.Publish_1Handler: .NET 8.0(Runtime=.NET 8.0, Toolchain=net8.0)
-  DispatchScenariosBenchmarks.Publish_5Handlers: .NET 8.0(Runtime=.NET 8.0, Toolchain=net8.0)
-  DispatchScenariosBenchmarks.Publish_10Handlers: .NET 8.0(Runtime=.NET 8.0, Toolchain=net8.0)
-  DispatchScenariosBenchmarks.Publish_50Handlers: .NET 8.0(Runtime=.NET 8.0, Toolchain=net8.0)
-  DispatchScenariosBenchmarks.Publish_100Events_Sequential: .NET 8.0(Runtime=.NET 8.0, Toolchain=net8.0)
-  DispatchScenariosBenchmarks.Publish_1000Events_Sequential: .NET 8.0(Runtime=.NET 8.0, Toolchain=net8.0)
-  DispatchScenariosBenchmarks.Publish_1Handler: .NET 9.0(Runtime=.NET 9.0, Toolchain=net9.0)
-  DispatchScenariosBenchmarks.Publish_5Handlers: .NET 9.0(Runtime=.NET 9.0, Toolchain=net9.0)
-  DispatchScenariosBenchmarks.Publish_10Handlers: .NET 9.0(Runtime=.NET 9.0, Toolchain=net9.0)
-  DispatchScenariosBenchmarks.Publish_50Handlers: .NET 9.0(Runtime=.NET 9.0, Toolchain=net9.0)
-  DispatchScenariosBenchmarks.Publish_100Events_Sequential: .NET 9.0(Runtime=.NET 9.0, Toolchain=net9.0)
-  DispatchScenariosBenchmarks.Publish_1000Events_Sequential: .NET 9.0(Runtime=.NET 9.0, Toolchain=net9.0)
+| Method                        | Job       | Toolchain | IterationCount | LaunchCount | WarmupCount | Mean         | Error         | StdDev       | Median       | Min          | Max          | P50          | P90          | P95          | Op/s        | P99           | P99.9         | Ratio    | RatioSD | Gen0    | Allocated | Alloc Ratio |
+|------------------------------ |---------- |---------- |--------------- |------------ |------------ |-------------:|--------------:|-------------:|-------------:|-------------:|-------------:|-------------:|-------------:|-------------:|------------:|--------------:|--------------:|---------:|--------:|--------:|----------:|------------:|
+| Publish_1Handler              | .NET 10.0 | net10.0   | Default        | Default     | Default     |     393.1 ns |       2.72 ns |      2.54 ns |     392.9 ns |     390.0 ns |     398.6 ns |     392.9 ns |     395.6 ns |     396.7 ns | 2,543,678.3 |     398.26 ns |     398.61 ns |     1.00 |    0.01 |  0.0329 |     552 B |        1.00 |
+| Publish_5Handlers             | .NET 10.0 | net10.0   | Default        | Default     | Default     |     804.3 ns |       5.87 ns |      5.49 ns |     803.3 ns |     795.4 ns |     813.7 ns |     803.3 ns |     812.8 ns |     813.6 ns | 1,243,308.8 |     813.65 ns |     813.67 ns |     2.05 |    0.02 |  0.0324 |     552 B |        1.00 |
+| Publish_10Handlers            | .NET 10.0 | net10.0   | Default        | Default     | Default     |   1,367.2 ns |       4.87 ns |      4.32 ns |   1,366.9 ns |   1,361.9 ns |   1,376.9 ns |   1,366.9 ns |   1,372.8 ns |   1,375.2 ns |   731,426.8 |   1,376.55 ns |   1,376.84 ns |     3.48 |    0.02 |  0.0324 |     552 B |        1.00 |
+| Publish_50Handlers            | .NET 10.0 | net10.0   | Default        | Default     | Default     |   4,947.0 ns |      17.86 ns |     14.91 ns |   4,944.0 ns |   4,933.8 ns |   4,987.3 ns |   4,944.0 ns |   4,964.2 ns |   4,975.4 ns |   202,141.5 |   4,984.89 ns |   4,987.02 ns |    12.58 |    0.09 |  0.0305 |     552 B |        1.00 |
+| Publish_100Events_Sequential  | .NET 10.0 | net10.0   | Default        | Default     | Default     |  39,720.8 ns |     210.34 ns |    186.46 ns |  39,668.2 ns |  39,470.9 ns |  40,063.3 ns |  39,668.2 ns |  40,025.9 ns |  40,051.1 ns |    25,175.7 |  40,060.88 ns |  40,063.08 ns |   101.04 |    0.78 |  3.2959 |   55201 B |      100.00 |
+| Publish_1000Events_Sequential | .NET 10.0 | net10.0   | Default        | Default     | Default     | 418,405.7 ns |   3,021.02 ns |  2,825.87 ns | 418,336.8 ns | 414,544.7 ns | 423,207.5 ns | 418,336.8 ns | 422,905.5 ns | 423,121.2 ns |     2,390.0 | 423,190.23 ns | 423,205.76 ns | 1,064.33 |    9.62 | 32.7148 |  552008 B |    1,000.01 |
+|                               |           |           |                |             |             |              |               |              |              |              |              |              |              |              |             |               |               |          |         |         |           |             |
+| Publish_1Handler              | ShortRun  | Default   | 3              | 1           | 3           |     472.7 ns |      46.86 ns |      2.57 ns |     472.0 ns |     470.7 ns |     475.6 ns |     472.0 ns |     474.9 ns |     475.3 ns | 2,115,289.5 |     475.54 ns |     475.61 ns |     1.00 |    0.01 |  0.0329 |     552 B |        1.00 |
+| Publish_5Handlers             | ShortRun  | Default   | 3              | 1           | 3           |     798.2 ns |      49.58 ns |      2.72 ns |     797.0 ns |     796.2 ns |     801.3 ns |     797.0 ns |     800.4 ns |     800.9 ns | 1,252,838.5 |     801.21 ns |     801.28 ns |     1.69 |    0.01 |  0.0324 |     552 B |        1.00 |
+| Publish_10Handlers            | ShortRun  | Default   | 3              | 1           | 3           |   1,279.8 ns |      76.83 ns |      4.21 ns |   1,279.3 ns |   1,275.8 ns |   1,284.2 ns |   1,279.3 ns |   1,283.2 ns |   1,283.7 ns |   781,391.5 |   1,284.11 ns |   1,284.19 ns |     2.71 |    0.01 |  0.0324 |     552 B |        1.00 |
+| Publish_50Handlers            | ShortRun  | Default   | 3              | 1           | 3           |   5,204.6 ns |     500.23 ns |     27.42 ns |   5,206.7 ns |   5,176.1 ns |   5,230.8 ns |   5,206.7 ns |   5,226.0 ns |   5,228.4 ns |   192,139.2 |   5,230.34 ns |   5,230.78 ns |    11.01 |    0.07 |  0.0305 |     552 B |        1.00 |
+| Publish_100Events_Sequential  | ShortRun  | Default   | 3              | 1           | 3           |  41,085.9 ns |   3,864.15 ns |    211.81 ns |  41,069.9 ns |  40,882.5 ns |  41,305.2 ns |  41,069.9 ns |  41,258.2 ns |  41,281.7 ns |    24,339.3 |  41,300.54 ns |  41,304.78 ns |    86.91 |    0.56 |  3.2959 |   55201 B |      100.00 |
+| Publish_1000Events_Sequential | ShortRun  | Default   | 3              | 1           | 3           | 394,057.4 ns | 218,176.07 ns | 11,958.97 ns | 387,291.0 ns | 387,015.7 ns | 407,865.5 ns | 387,291.0 ns | 403,750.6 ns | 405,808.1 ns |     2,537.7 | 407,454.04 ns | 407,824.38 ns |   833.56 |   22.26 | 32.7148 |  552008 B |    1,000.01 |

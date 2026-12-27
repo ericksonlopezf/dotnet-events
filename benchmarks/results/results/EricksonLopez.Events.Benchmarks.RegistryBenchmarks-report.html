@@ -2,7 +2,7 @@
 <html lang='en'>
 <head>
 <meta charset='utf-8' />
-<title>EricksonLopez.Events.Benchmarks.RegistryBenchmarks-20261220-073818</title>
+<title>EricksonLopez.Events.Benchmarks.RegistryBenchmarks-20261227-081221</title>
 
 <style type="text/css">
 	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
@@ -14,37 +14,28 @@
 <body>
 <pre><code>
 BenchmarkDotNet v0.15.8, Linux Ubuntu 26.04.1 LTS (Resolute Raccoon)
-AMD EPYC 9V45 4.30GHz, 1 CPU, 4 logical and 2 physical cores
+AMD EPYC 7763 2.60GHz, 1 CPU, 4 logical and 2 physical cores
 .NET SDK 10.0.405
-  [Host]    : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
-  .NET 10.0 : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
-  ShortRun  : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
+  [Host]    : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v3
+  .NET 10.0 : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v3
+  ShortRun  : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v3
 </code></pre>
-<pre><code></code></pre>
+<pre><code>Runtime=.NET 10.0  
+</code></pre>
 
 <table>
-<thead><tr><th>Method                              </th><th>Job</th><th>Runtime</th><th>IterationCount</th><th>LaunchCount</th><th>WarmupCount</th><th>Mean</th><th>Error</th><th>StdDev</th><th>Ratio</th><th>RatioSD</th><th>Allocated</th><th>Alloc Ratio</th>
+<thead><tr><th>Method                              </th><th>Job</th><th>Toolchain</th><th>IterationCount</th><th>LaunchCount</th><th>WarmupCount</th><th>Mean</th><th>Error</th><th>StdDev</th><th>Median</th><th>Min</th><th>Max</th><th>P50</th><th>P90</th><th>P95</th><th>Op/s   </th><th>P99</th><th>P99.9</th><th>Ratio</th><th>RatioSD</th><th>Allocated</th><th>Alloc Ratio</th>
 </tr>
-</thead><tbody><tr><td>StaticRegistry_GetDescriptor_Cached</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>5.543 ns</td><td>0.1517 ns</td><td>0.1686 ns</td><td>?</td><td>?</td><td>-</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByType_N1</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>2.007 ns</td><td>0.0433 ns</td><td>0.0384 ns</td><td>?</td><td>?</td><td>-</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByType_N10</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>2.363 ns</td><td>0.0431 ns</td><td>0.0403 ns</td><td>?</td><td>?</td><td>-</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByType_N100</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>2.056 ns</td><td>0.0434 ns</td><td>0.0406 ns</td><td>?</td><td>?</td><td>-</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByEventType_N100</td><td>.NET 10.0</td><td>.NET 10.0</td><td>Default</td><td>Default</td><td>Default</td><td>16.867 ns</td><td>0.1667 ns</td><td>0.1560 ns</td><td>?</td><td>?</td><td>-</td><td>?</td>
-</tr><tr><td>StaticRegistry_GetDescriptor_Cached</td><td>.NET 8.0</td><td>.NET 8.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByType_N1</td><td>.NET 8.0</td><td>.NET 8.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByType_N10</td><td>.NET 8.0</td><td>.NET 8.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByType_N100</td><td>.NET 8.0</td><td>.NET 8.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByEventType_N100</td><td>.NET 8.0</td><td>.NET 8.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>?</td>
-</tr><tr><td>StaticRegistry_GetDescriptor_Cached</td><td>.NET 9.0</td><td>.NET 9.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByType_N1</td><td>.NET 9.0</td><td>.NET 9.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByType_N10</td><td>.NET 9.0</td><td>.NET 9.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByType_N100</td><td>.NET 9.0</td><td>.NET 9.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByEventType_N100</td><td>.NET 9.0</td><td>.NET 9.0</td><td>Default</td><td>Default</td><td>Default</td><td>NA</td><td>NA</td><td>NA</td><td>?</td><td>?</td><td>NA</td><td>?</td>
-</tr><tr><td>StaticRegistry_GetDescriptor_Cached</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>5.632 ns</td><td>3.5160 ns</td><td>0.1927 ns</td><td>?</td><td>?</td><td>-</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByType_N1</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>1.944 ns</td><td>0.1721 ns</td><td>0.0094 ns</td><td>?</td><td>?</td><td>-</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByType_N10</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>1.951 ns</td><td>1.0295 ns</td><td>0.0564 ns</td><td>?</td><td>?</td><td>-</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByType_N100</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>2.343 ns</td><td>0.3613 ns</td><td>0.0198 ns</td><td>?</td><td>?</td><td>-</td><td>?</td>
-</tr><tr><td>Registry_TryGetDescriptor_ByEventType_N100</td><td>ShortRun</td><td>.NET 10.0</td><td>3</td><td>1</td><td>3</td><td>17.264 ns</td><td>8.9061 ns</td><td>0.4882 ns</td><td>?</td><td>?</td><td>-</td><td>?</td>
+</thead><tbody><tr><td>StaticRegistry_GetDescriptor_Cached</td><td>.NET 10.0</td><td>net10.0</td><td>Default</td><td>Default</td><td>Default</td><td>9.029 ns</td><td>0.0539 ns</td><td>0.0504 ns</td><td>9.003 ns</td><td>8.990 ns</td><td>9.147 ns</td><td>9.003 ns</td><td>9.093 ns</td><td>9.112 ns</td><td>110,759,021.1</td><td>9.14 ns</td><td>9.15 ns</td><td>1.00</td><td>0.01</td><td>-</td><td>NA</td>
+</tr><tr><td>Registry_TryGetDescriptor_ByType_N1</td><td>.NET 10.0</td><td>net10.0</td><td>Default</td><td>Default</td><td>Default</td><td>4.768 ns</td><td>0.0187 ns</td><td>0.0166 ns</td><td>4.762 ns</td><td>4.748 ns</td><td>4.808 ns</td><td>4.762 ns</td><td>4.787 ns</td><td>4.796 ns</td><td>209,745,763.3</td><td>4.81 ns</td><td>4.81 ns</td><td>0.53</td><td>0.00</td><td>-</td><td>NA</td>
+</tr><tr><td>Registry_TryGetDescriptor_ByType_N10</td><td>.NET 10.0</td><td>net10.0</td><td>Default</td><td>Default</td><td>Default</td><td>3.971 ns</td><td>0.0108 ns</td><td>0.0096 ns</td><td>3.969 ns</td><td>3.951 ns</td><td>3.987 ns</td><td>3.969 ns</td><td>3.982 ns</td><td>3.984 ns</td><td>251,849,334.3</td><td>3.99 ns</td><td>3.99 ns</td><td>0.44</td><td>0.00</td><td>-</td><td>NA</td>
+</tr><tr><td>Registry_TryGetDescriptor_ByType_N100</td><td>.NET 10.0</td><td>net10.0</td><td>Default</td><td>Default</td><td>Default</td><td>3.987 ns</td><td>0.0169 ns</td><td>0.0141 ns</td><td>3.983 ns</td><td>3.971 ns</td><td>4.021 ns</td><td>3.983 ns</td><td>4.005 ns</td><td>4.013 ns</td><td>250,834,804.2</td><td>4.02 ns</td><td>4.02 ns</td><td>0.44</td><td>0.00</td><td>-</td><td>NA</td>
+</tr><tr><td>Registry_TryGetDescriptor_ByEventType_N100</td><td>.NET 10.0</td><td>net10.0</td><td>Default</td><td>Default</td><td>Default</td><td>25.653 ns</td><td>0.1081 ns</td><td>0.0958 ns</td><td>25.602 ns</td><td>25.545 ns</td><td>25.842 ns</td><td>25.602 ns</td><td>25.767 ns</td><td>25.798 ns</td><td>38,982,262.6</td><td>25.83 ns</td><td>25.84 ns</td><td>2.84</td><td>0.02</td><td>-</td><td>NA</td>
+</tr><tr><td>StaticRegistry_GetDescriptor_Cached</td><td>ShortRun</td><td>Default</td><td>3</td><td>1</td><td>3</td><td>9.265 ns</td><td>4.6876 ns</td><td>0.2569 ns</td><td>9.286 ns</td><td>8.998 ns</td><td>9.510 ns</td><td>9.286 ns</td><td>9.466 ns</td><td>9.488 ns</td><td>107,934,348.2</td><td>9.51 ns</td><td>9.51 ns</td><td>1.00</td><td>0.03</td><td>-</td><td>NA</td>
+</tr><tr><td>Registry_TryGetDescriptor_ByType_N1</td><td>ShortRun</td><td>Default</td><td>3</td><td>1</td><td>3</td><td>4.000 ns</td><td>0.3810 ns</td><td>0.0209 ns</td><td>3.993 ns</td><td>3.983 ns</td><td>4.023 ns</td><td>3.993 ns</td><td>4.017 ns</td><td>4.020 ns</td><td>250,029,177.2</td><td>4.02 ns</td><td>4.02 ns</td><td>0.43</td><td>0.01</td><td>-</td><td>NA</td>
+</tr><tr><td>Registry_TryGetDescriptor_ByType_N10</td><td>ShortRun</td><td>Default</td><td>3</td><td>1</td><td>3</td><td>3.986 ns</td><td>0.0691 ns</td><td>0.0038 ns</td><td>3.987 ns</td><td>3.982 ns</td><td>3.990 ns</td><td>3.987 ns</td><td>3.989 ns</td><td>3.990 ns</td><td>250,849,315.2</td><td>3.99 ns</td><td>3.99 ns</td><td>0.43</td><td>0.01</td><td>-</td><td>NA</td>
+</tr><tr><td>Registry_TryGetDescriptor_ByType_N100</td><td>ShortRun</td><td>Default</td><td>3</td><td>1</td><td>3</td><td>4.007 ns</td><td>0.3931 ns</td><td>0.0215 ns</td><td>3.998 ns</td><td>3.991 ns</td><td>4.031 ns</td><td>3.998 ns</td><td>4.025 ns</td><td>4.028 ns</td><td>249,573,879.6</td><td>4.03 ns</td><td>4.03 ns</td><td>0.43</td><td>0.01</td><td>-</td><td>NA</td>
+</tr><tr><td>Registry_TryGetDescriptor_ByEventType_N100</td><td>ShortRun</td><td>Default</td><td>3</td><td>1</td><td>3</td><td>25.687 ns</td><td>0.1397 ns</td><td>0.0077 ns</td><td>25.686 ns</td><td>25.681 ns</td><td>25.696 ns</td><td>25.686 ns</td><td>25.694 ns</td><td>25.695 ns</td><td>38,929,573.3</td><td>25.70 ns</td><td>25.70 ns</td><td>2.77</td><td>0.07</td><td>-</td><td>NA</td>
 </tr></tbody></table>
 </body>
 </html>
