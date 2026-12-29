@@ -17,7 +17,7 @@ Update all consuming projects to `<TargetFramework>net10.0</TargetFramework>` be
 ## 2. Strong-Name Assembly Identity & Binary Recompilation (`BC-020`, `BC-026`, `BC-027`, `BC-028`)
 
 ### What Changed
-- **Strong-Name Signing (`BC-020`)**: All 7 assemblies are now strong-name signed with `EricksonLopez.pub.snk` (`PublicKeyToken=f3a287785b2818a1`) instead of unsigned (`PublicKeyToken=null`) in `2.0.0`.
+- **Strong-Name Signing (`BC-020`)**: All 7 assemblies are now strong-name signed with `EricksonLopez.snk` (`PublicSign=false`, Standard 2A, `PublicKeyToken=f3a287785b2818a1`) instead of unsigned (`PublicKeyToken=null`) in `2.0.0`.
 - **`CloudEvent<TData>` (`BC-026`)**: Added optional `string? subject = null` to the constructor (replacing the 11-parameter `.ctor`), changed `ExtensionAttributes` from `{ get; init; }` to `{ get; set; }`, and added `SpecVersion` validation (`init` throws `JsonException` if `!= "1.0"`).
 - **`CloudEventExtensions` (`BC-027`)**: Replaced the 3-parameter `ToCloudEvent<TEvent>` method with a 4-parameter overload adding `string? subject = null`, enforced strict CNCF v1.0.2 extension attribute normalization (`^[a-z0-9]{1,20}$`, non-reserved names), and renamed the preserved source CloudEvent ID header key in `ToEventEnvelope` from `"cloudevents.id"` to `CloudEventExtensions.OriginalCloudEventIdHeader` (`"originalceid"`).
 - **`EventsJsonSerializerOptionsExtensions` (`BC-028`)**: Replaced `AddEventsConverters(JsonSerializerOptions)` and `CreateDefaultOptions()` with overloads accepting `IEventTypeRegistry? registry = null`.
@@ -95,7 +95,7 @@ Catch `System.Text.Json.JsonException` at untrusted payload boundaries and sanit
 ### What Changed
 - **Roslyn Analyzer `ELE007` (`BC-030`)**: `EventHandlerTypeAnalyzer` (`DiagnosticSeverity.Error`, enabled by default) fails compilation on any `struct` or `record struct` implementing `IEventHandler<T>` or `IEnvelopeEventHandler<T>`.
 - **`AddGeneratedEventHandlers()` Default Lifetime (`BC-031`)**: `EventIncrementalGenerator` changed the default `lifetime` parameter of `AddGeneratedEventHandlers(...)` from `ServiceLifetime.Transient` to `ServiceLifetime.Scoped`.
-- **`EricksonLopez.Events.OpenTelemetry` Dependency Surface (`BC-032`)**: Replaced the `OpenTelemetry` SDK dependency with `OpenTelemetry.Api` (`1.19.0`).
+- **`EricksonLopez.Events.OpenTelemetry` Dependency Surface (`BC-032`)**: Replaced the `OpenTelemetry` SDK dependency with `OpenTelemetry.Api` (`1.22.0`).
 
 ### Migration
 Convert value-type handlers to `sealed class` / `sealed record`, pass `ServiceLifetime.Transient` explicitly if transient lifetime is required, and reference `OpenTelemetry` directly in host applications:

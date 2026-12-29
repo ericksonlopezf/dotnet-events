@@ -72,7 +72,7 @@ flowchart TD
 | Workflow File | Name | Triggers | Runners | Key Responsibilities & Outputs |
 |---|---|---|---|---|
 | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | CI Orchestrator | `push` (`main`, `develop`), `pull_request` (`main`, `develop`) | `ubuntu-latest` | Orchestrates reusable workflows `dotnet-build-test.yml` and `aot-smoke-test.yml`. |
-| [`.github/workflows/dotnet-build-test.yml`](../.github/workflows/dotnet-build-test.yml) | Build & Test Matrix | `workflow_call` | `ubuntu-latest` | Strict build (`TreatWarningsAsErrors`), runs all 790 automated tests across 16 test projects, collects coverage, uploads to Codecov and SonarCloud. |
+| [`.github/workflows/dotnet-build-test.yml`](../.github/workflows/dotnet-build-test.yml) | Build & Test Matrix | `workflow_call` | `ubuntu-latest` | Strict build (`TreatWarningsAsErrors`), runs all `672` automated test methods (`628` `[Fact]`, `38` `[Theory]`, `6` `[Property]`) across `16` test projects + `AotSmokeTest`, collects coverage, uploads to Codecov and SonarCloud. |
 | [`.github/workflows/aot-smoke-test.yml`](../.github/workflows/aot-smoke-test.yml) | Native AOT Smoke Test | `workflow_call`, `workflow_dispatch` | `ubuntu-latest` | Compiles and executes standalone native binary (`PublishAot=true`) on `linux-x64` verifying zero trimming or reflection warnings. |
 | [`.github/workflows/benchmark-regression-gate.yml`](../.github/workflows/benchmark-regression-gate.yml) | Benchmark Regression Gate | `pull_request` (`main`, `develop` on `src/**`, `benchmarks/**`), `workflow_dispatch` | `ubuntu-latest` | Executes [`scripts/verify-benchmark-gate.ps1`](../scripts/verify-benchmark-gate.ps1) to enforce 0 B heap allocation and $\le 5\%$ latency degradation. |
 | [`.github/workflows/benchmarks.yml`](../.github/workflows/benchmarks.yml) | Benchmarks Baseline Capture | `push` tags (`v*`), `workflow_dispatch` | `ubuntu-latest` | Runs short BenchmarkDotNet benchmarks on .NET 10, commits markdown results to `benchmarks/results/`. |
@@ -103,12 +103,12 @@ Configured via [`.github/dependabot.yml`](../.github/dependabot.yml):
 
 | Secret Name | Consumed In | Purpose | Mandatory? |
 |---|---|---|:---:|
-| `SNK_KEY` | `dotnet-build-test.yml`, `aot-smoke-test.yml`, `benchmark-regression-gate.yml`, `benchmarks.yml`, `weekly-benchmarks.yml`, `publish.yml` | Base64-encoded Strong Name Key injected over `EricksonLopez.pub.snk` with `PublicSign=false` for full assembly signing. | Yes (for publish) |
+| `SNK_KEY` | `dotnet-build-test.yml`, `aot-smoke-test.yml`, `benchmark-regression-gate.yml`, `benchmarks.yml`, `weekly-benchmarks.yml`, `publish.yml` | Base64-encoded Strong Name Key synced with repository-root `EricksonLopez.snk` (`PublicSign=false`, `PublicKeyToken=f3a287785b2818a1`) for full assembly signing. | Yes (for publish) |
 | `CODECOV_TOKEN` | `dotnet-build-test.yml`, `publish.yml` | Authentication token for uploading Coverlet coverage reports to Codecov. | Recommended |
 | `SONAR_TOKEN` | `dotnet-build-test.yml` | Authentication token for SonarCloud static analysis. | Optional |
 | `RELEASE_PLEASE_TOKEN` | `release-please.yml` | Optional PAT token for Release Please (falls back to `GITHUB_TOKEN`). | Optional |
 | `GITHUB_TOKEN` | `dotnet-build-test.yml`, `mutation-testing.yml`, `release-please.yml` | Built-in GitHub Actions token used for commit statuses, SonarCloud PR context, releases, and workflow dispatch. | Automatic |
-| *None (OIDC)* | `publish.yml` | NuGet Trusted Publishing uses OpenID Connect short-lived tokens via `NuGet/login@v1`. | **Zero static keys** |
+| *None (OIDC)* | `publish.yml` | NuGet Trusted Publishing uses OpenID Connect short-lived tokens via `NuGet/login@8d196754b4036150537f80ac539e15c2f1028841` (`v1.2.0`). | **Zero static keys** |
 
 ---
 
@@ -117,7 +117,7 @@ Configured via [`.github/dependabot.yml`](../.github/dependabot.yml):
 | Gate | Verification Mechanism | Threshold | Action on Failure |
 |---|---|---|---|
 | **Gate 1: Compilation & Diagnostics** | `dotnet build -c Release` (`TreatWarningsAsErrors=true`, `LangVersion=14.0`, `AnalysisLevel=10.0-recommended`, `ImplicitUsings=disable`, SDK pinned via `global.json` `10.0.100`) | 0 warnings, 0 errors, full XML doc coverage (`CS1591`) | Blocks PR |
-| **Gate 2: Unit & Integration Tests** | `dotnet test -c Release` across all 16 test projects | 100% passing (790 tests) | Blocks PR |
+| **Gate 2: Unit & Integration Tests** | `dotnet test -c Release` across all `16` test projects (`+ 1 AotSmokeTest`) | 100% passing (`672` test methods: `628` `[Fact]`, `38` `[Theory]`, `6` `[Property]`) | Blocks PR |
 | **Gate 3: Code Coverage** | Coverlet XPlat Coverage + Codecov | $\ge 99\%$ project, $\ge 90\%$ patch | Blocks PR |
 | **Gate 4: Static Code Analysis** | Roslyn Analyzers (`AnalysisLevel=10.0-recommended`) + SonarCloud | Quality Gate A, 0 vulnerabilities | Blocks PR |
 | **Gate 5: Native AOT Smoke Test** | `dotnet publish -p:PublishAot=true` + binary execution | 0 IL2026/IL3050 warnings, exit code 0 | Blocks PR |

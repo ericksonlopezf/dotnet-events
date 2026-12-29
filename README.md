@@ -746,17 +746,20 @@ All business logic, dispatch pipelines, serializers, and identifiers are governe
 
 ## ⚡ Performance Benchmarks
 
-> **Measured Environment:** BenchmarkDotNet v0.14.0, Windows 11 (10.0.26300.9974), .NET SDK 10.0.403, .NET 10.0.14 (10.0.1426.52326), X64 RyuJIT AVX-512 (`OutOfProc_Net10`: `IterationCount=8`, `LaunchCount=1`, `WarmupCount=3`).
+> **Measured Environment:** BenchmarkDotNet v0.15.8, Linux Ubuntu 26.04.1 LTS (Resolute Raccoon), AMD EPYC 7763 2.60GHz (1 CPU, 4 logical and 2 physical cores), .NET SDK 10.0.405, .NET 10.0.16 (10.0.1626.57010), X64 RyuJIT x86-64-v3 (`Default` job; `ShortRun` also captured).
 
-### Measured Identifier Benchmarks
+### Measured BenchmarkDotNet Results
 
-Measured results for active `[Benchmark]` methods defined in [`benchmarks/EricksonLopez.Events.Benchmarks/Program.cs`](https://github.com/ericksonlopezf/dotnet-events/blob/main/benchmarks/EricksonLopez.Events.Benchmarks/Program.cs) and gated against [`benchmarks/results/baseline.json`](https://github.com/ericksonlopezf/dotnet-events/blob/main/benchmarks/results/baseline.json):
+Measured results from [`benchmarks/results/results/*-report-github.md`](https://github.com/ericksonlopezf/dotnet-events/tree/main/benchmarks/results/results) (`EventBenchmarks`, `EventBusBenchmarks`, `RegistryBenchmarks`, `DispatchScenariosBenchmarks`). Threshold regression budgets are enforced via [`benchmarks/results/baseline.json`](https://github.com/ericksonlopezf/dotnet-events/blob/main/benchmarks/results/baseline.json):
 
-| Method | Mean | Error | StdDev | Ratio | Allocated |
+| Method | Mean (Default) | Error | StdDev | Gen0 | Allocated |
 |---|---:|---:|---:|---:|---:|
-| `EventId_TryFormat_ZeroAlloc` | **1.438 ns** | 0.0403 ns | 0.0211 ns | 0.01 | **0 B** |
-| `EventId_New` (UUIDv7) | **59.461 ns** | 1.0552 ns | 0.4685 ns | 0.28 | **0 B** |
-| `EventBus_Sequential_1Handler` | **211.357 ns** | 4.2101 ns | 1.8693 ns | 1.00 | 816 B |
+| `EventId_TryFormat_ZeroAlloc` (`3.313 ns` ShortRun) | **3.189 ns** | 0.0202 ns | 0.0179 ns | — | **0 B** |
+| `EventId_New` (UUIDv7) | **770.994 ns** | 3.5793 ns | 3.1730 ns | — | **0 B** |
+| `Envelope_Create` | **33.863 ns** | 0.3950 ns | 0.3501 ns | 0.0048 | 80 B |
+| `StaticRegistry_GetDescriptor_Cached` | **9.029 ns** | 0.0539 ns | 0.0504 ns | — | **0 B** |
+| `EventBus_Sequential_1Handler` | **622.2 ns** | 5.69 ns | 5.32 ns | 0.0534 | 896 B |
+| `EventBus_Parallel_5Handlers` | **1,781.2 ns** | 18.68 ns | 16.56 ns | 0.1373 | 2,312 B |
 
 > [!NOTE]
 > Reproduce locally with `dotnet run --project benchmarks/EricksonLopez.Events.Benchmarks -c Release -- --filter "*"`. See [`docs/performance.md`](https://github.com/ericksonlopezf/dotnet-events/blob/main/docs/performance.md) for methodology details.
@@ -976,7 +979,7 @@ We welcome contributions, bug reports, documentation improvements, and feature s
    ```bash
    dotnet build EricksonLopez.Events.slnx --configuration Release -warnaserror
    ```
-4. **Run All Tests (790+ tests across 16 test projects + NativeAOT smoke binary):**
+4. **Run All Tests (`672` test methods: `628` `[Fact]`, `38` `[Theory]`, `6` `[Property]` across `16` test projects + NativeAOT smoke binary):**
    ```bash
    dotnet test EricksonLopez.Events.slnx --configuration Release
    ```

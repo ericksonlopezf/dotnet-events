@@ -21,7 +21,7 @@
    - Zero-allocation (0 B allocated) invariant on hot path combinators and dispatch operations.
    - Mean latency regression threshold $\le 5\%$ enforced on pull requests touching `src/**` or `benchmarks/**`.
 8. **Gate 8: Supply Chain Security & Attestation**
-   - Strong Name key signing (`EricksonLopez.pub.snk` public signing locally; full RSA signing via `SNK_KEY` with `PublicSign=false` in CI).
-   - Cryptographic Sigstore provenance attestation via GitHub Actions (`actions/attest-build-provenance@v2`).
-   - OIDC Trusted Publishing to NuGet.org via `NuGet/login@v1` (zero long-lived API keys).
+   - Strong Name key signing (`EricksonLopez.snk` at repository root with `SignAssembly=true`, `PublicSign=false`, `PublicKeyToken=f3a287785b2818a1` under Standard 2A).
+   - Cryptographic Sigstore provenance attestation via GitHub Actions (`actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8` `v4.2.2`).
+   - OIDC Trusted Publishing to NuGet.org via `NuGet/login@8d196754b4036150537f80ac539e15c2f1028841` (`v1.2.0`, zero long-lived API keys).
 
