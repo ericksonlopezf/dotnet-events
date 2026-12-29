@@ -979,7 +979,7 @@ We welcome contributions, bug reports, documentation improvements, and feature s
    ```bash
    dotnet build EricksonLopez.Events.slnx --configuration Release -warnaserror
    ```
-4. **Run All Tests (`672` test methods: `628` `[Fact]`, `38` `[Theory]`, `6` `[Property]` across `16` test projects + NativeAOT smoke binary):**
+4. **Run All Tests (`686` test methods: `628` `[Fact]`, `38` `[Theory]`, `20` `[Property]` across `16` test projects + NativeAOT smoke binary):**
    ```bash
    dotnet test EricksonLopez.Events.slnx --configuration Release
    ```
